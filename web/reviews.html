@@ -1,377 +1,401 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="dark">
+<html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Reviews · PakReview NLP</title>
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/daisyui@4.12.24/dist/full.min.css">
-  <script src="https://cdn.tailwindcss.com/3.4.16"></script>
-  <script>
-    tailwind.config = {
-      theme: { extend: { fontFamily: { sans: ['ui-sans-serif', 'system-ui', 'Segoe UI', 'Roboto', 'Arial', 'sans-serif'] } } }
-    };
-  </script>
-  <link rel="stylesheet" href="styles.css">
-  <script>
-    (function () {
-      try {
-        var t = localStorage.getItem('pr-theme');
-        if (t === 'dark' || t === 'light') document.documentElement.setAttribute('data-theme', t);
-      } catch (e) {}
-    })();
-  </script>
+<meta charset="utf-8">
+<title>Reviews — Pakistan's Best</title>
+<meta name="description" content="Reviews browser: search review text, summaries and reviewers, then narrow by title, source, language and rating. Expand any row to read the full excerpt.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;600;800&family=Newsreader:ital@0;1&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/daisyui@4.12.24/dist/full.min.css">
+<script src="https://cdn.tailwindcss.com/3.4.16"></script>
+<script src="theme.js"></script>
+<style>[v-cloak] { display: none !important; }</style>
 </head>
-<body class="page-bg" data-page="reviews">
-  <div id="app" v-cloak>
-    <site-nav></site-nav>
-    <main class="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 sm:py-8">
-      <header class="mb-5 flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <p class="text-xs font-semibold uppercase tracking-[0.18em] text-primary">Reviews</p>
-          <h1 class="mt-1 text-2xl font-bold tracking-tight sm:text-3xl">Review browser</h1>
-          <p class="mt-1 max-w-2xl text-sm opacity-70">Search review text, summaries and reviewers, then narrow by title, source, rating and language. Expand any row to read the full body.</p>
-        </div>
-        <div class="flex flex-wrap items-center gap-2">
-          <span class="badge badge-outline badge-sm">{{ fmt.num(allReviews.length) }} reviews</span>
-          <span class="badge badge-ghost badge-sm">{{ fmt.num(languageCount) }} language tags</span>
-        </div>
-      </header>
+<body data-page="reviews" class="min-h-screen bg-base-200 font-sans text-base-content antialiased">
+<div id="app" v-cloak>
+  <site-nav></site-nav>
 
-      <template v-if="allReviews.length">
-        <!-- Filters -->
-        <section class="glass-card rounded-2xl p-4" aria-label="Filter reviews">
-          <div class="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-8">
-            <label class="col-span-2 flex flex-col gap-1 text-xs md:col-span-2 xl:col-span-2">
-              <span class="flex items-center justify-between gap-2 font-medium opacity-65">
+  <main class="mx-auto max-w-7xl px-4 pb-10 pt-8 sm:px-6">
+    <header class="mb-6">
+      <p class="mb-2 text-xs font-semibold uppercase tracking-[0.08em] text-base-content/60">Deep dive · Reviews</p>
+      <h1 class="max-w-[18ch] text-[clamp(34px,6vw,68px)] font-extrabold leading-[1.02] tracking-[-0.03em]">Review browser</h1>
+      <p class="mb-4 mt-3 max-w-[52ch] font-serif text-xl italic text-base-content/70">Search review text, summaries and reviewers, then narrow by title, source, language and rating. Expand any row to read the full body.</p>
+      <div class="flex flex-wrap gap-2">
+        <span class="badge badge-outline border-base-300">{{ fmt.num(allReviews.length) }} reviews</span>
+        <span class="badge badge-outline border-base-300">{{ fmt.num(languageOptions.length) }} language tags</span>
+        <span class="badge badge-outline border-base-300">{{ fmt.num(titleOptions.length) }} titles</span>
+        <span class="badge badge-outline border-base-300">IMDb + Letterboxd</span>
+      </div>
+    </header>
+
+    <template v-if="allReviews.length">
+      <!-- Filters -->
+      <section class="card rounded-2xl border border-base-300 bg-base-100" aria-label="Filter reviews">
+        <div class="card-body p-4 sm:p-5">
+          <div class="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-12">
+            <label class="col-span-2 flex flex-col gap-1 text-xs text-base-content/60 md:col-span-2 xl:col-span-3">
+              <span class="flex items-center justify-between gap-2 font-semibold uppercase tracking-[0.06em]">
                 <span>Search reviews</span>
-                <span v-if="searchInput !== searchQuery" class="text-primary">searching…</span>
+                <span v-if="searchInput !== searchQuery" class="normal-case tracking-normal text-primary">searching…</span>
               </span>
-              <input v-model="searchInput" type="search" placeholder="e.g. pacing, Lahore, superb…" class="input input-bordered input-sm w-full bg-base-100/40" autocomplete="off" aria-label="Search review body, summary and author">
+              <input v-model="searchInput" type="search" placeholder="e.g. pacing, Lahore, superb…" class="input input-bordered h-10 w-full rounded-full bg-base-100 text-sm text-base-content" autocomplete="off" aria-label="Search review body, summary and author">
             </label>
-            <label class="col-span-2 flex flex-col gap-1 text-xs md:col-span-2 xl:col-span-2">
-              <span class="font-medium opacity-65">Title</span>
-              <select v-model="titleFilter" class="select select-bordered select-sm w-full bg-base-100/40">
+            <label class="col-span-2 flex flex-col gap-1 text-xs text-base-content/60 md:col-span-2 xl:col-span-3">
+              <span class="font-semibold uppercase tracking-[0.06em]">Title</span>
+              <select v-model="titleFilter" class="select select-bordered h-10 w-full rounded-full bg-base-100 text-sm text-base-content" aria-label="Filter by title">
                 <option value="all">All titles</option>
-                <option v-for="t in titleOptions" :key="t.id" :value="t.id">{{ t.title }}</option>
+                <option v-for="t in titleOptions" :key="'ft-' + t.id" :value="t.id">{{ t.title }}</option>
               </select>
             </label>
-            <label class="flex flex-col gap-1 text-xs">
-              <span class="font-medium opacity-65">Source</span>
-              <select v-model="sourceFilter" class="select select-bordered select-sm w-full bg-base-100/40">
-                <option value="all">All</option>
-                <option v-for="s in sourceOptions" :key="s" :value="s">{{ fmt.source(s) }}</option>
+            <label class="flex flex-col gap-1 text-xs text-base-content/60 xl:col-span-2">
+              <span class="font-semibold uppercase tracking-[0.06em]">Source</span>
+              <select v-model="sourceFilter" class="select select-bordered h-10 w-full rounded-full bg-base-100 text-sm text-base-content" aria-label="Filter by source">
+                <option value="all">All sources</option>
+                <option v-for="s in sourceOptions" :key="'fs-' + s" :value="s">{{ fmt.source(s) }}</option>
               </select>
             </label>
-            <label class="flex flex-col gap-1 text-xs">
-              <span class="font-medium opacity-65">Language</span>
-              <select v-model="languageFilter" class="select select-bordered select-sm w-full bg-base-100/40">
-                <option value="all">All</option>
-                <option v-for="l in languageOptions" :key="l" :value="l">{{ fmt.lang(l) }}</option>
+            <label class="flex flex-col gap-1 text-xs text-base-content/60 xl:col-span-2">
+              <span class="font-semibold uppercase tracking-[0.06em]">Language</span>
+              <select v-model="languageFilter" class="select select-bordered h-10 w-full rounded-full bg-base-100 text-sm text-base-content" aria-label="Filter by language">
+                <option value="all">All languages</option>
+                <option v-for="l in languageOptions" :key="'fl-' + l" :value="l">{{ fmt.lang(l) }}</option>
               </select>
             </label>
-            <label class="flex flex-col gap-1 text-xs">
-              <span class="font-medium opacity-65">Min rating</span>
-              <select v-model.number="minRating" class="select select-bordered select-sm w-full bg-base-100/40">
+            <label class="flex flex-col gap-1 text-xs text-base-content/60 xl:col-span-1">
+              <span class="font-semibold uppercase tracking-[0.06em]">Min</span>
+              <select v-model.number="minRating" class="select select-bordered h-10 w-full rounded-full bg-base-100 text-sm text-base-content" aria-label="Minimum rating">
                 <option v-for="n in 11" :key="'min' + n" :value="n - 1">{{ n - 1 }}</option>
               </select>
             </label>
-            <label class="flex flex-col gap-1 text-xs">
-              <span class="font-medium opacity-65">Max rating</span>
-              <select v-model.number="maxRating" class="select select-bordered select-sm w-full bg-base-100/40">
+            <label class="flex flex-col gap-1 text-xs text-base-content/60 xl:col-span-1">
+              <span class="font-semibold uppercase tracking-[0.06em]">Max</span>
+              <select v-model.number="maxRating" class="select select-bordered h-10 w-full rounded-full bg-base-100 text-sm text-base-content" aria-label="Maximum rating">
                 <option v-for="n in 11" :key="'max' + n" :value="n - 1">{{ n - 1 }}</option>
               </select>
             </label>
-            <label class="flex flex-col gap-1 text-xs">
-              <span class="font-medium opacity-65">Rows per page</span>
-              <select v-model.number="pageSize" class="select select-bordered select-sm w-full bg-base-100/40">
+          </div>
+
+          <div class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-base-300 pt-3">
+            <label class="flex items-center gap-2 text-xs text-base-content/60">
+              <span class="font-semibold uppercase tracking-[0.06em]">Rows per page</span>
+              <select v-model.number="pageSize" class="select select-bordered select-sm h-9 rounded-full bg-base-100 text-xs text-base-content" aria-label="Rows per page">
                 <option :value="25">25</option>
                 <option :value="50">50</option>
               </select>
             </label>
-            <div class="col-span-2 flex items-end md:col-span-1">
-              <button type="button" class="btn btn-ghost btn-sm w-full" :disabled="!hasActiveFilters" @click="clearFilters">Clear filters</button>
+            <button type="button" class="btn btn-ghost btn-sm rounded-full" :disabled="!hasActiveFilters" @click="clearFilters">Clear filters</button>
+            <div v-if="hasActiveFilters" class="flex flex-wrap items-center gap-1.5">
+              <span class="text-[11px] font-semibold uppercase tracking-[0.06em] text-base-content/50">Active</span>
+              <span v-if="searchQuery" class="badge badge-outline border-base-300">“{{ truncate(searchQuery, 28) }}”</span>
+              <span v-if="titleFilter !== 'all'" class="badge badge-outline border-base-300">{{ titleName(titleFilter) }}</span>
+              <span v-if="sourceFilter !== 'all'" class="badge badge-outline border-base-300">{{ fmt.source(sourceFilter) }}</span>
+              <span v-if="languageFilter !== 'all'" class="badge badge-outline border-base-300">{{ fmt.lang(languageFilter) }}</span>
+              <span v-if="minRating > 0 || maxRating < 10" class="badge badge-outline border-base-300">Rating {{ minRating }}–{{ maxRating }}</span>
             </div>
           </div>
-          <div v-if="hasActiveFilters" class="mt-3 flex flex-wrap items-center gap-1.5 border-t border-base-content/10 pt-3">
-            <span class="text-[11px] font-semibold uppercase tracking-wider opacity-50">Active</span>
-            <span v-if="searchQuery" class="term-chip chip-neutral">“{{ truncate(searchQuery, 28) }}”</span>
-            <span v-if="titleFilter !== 'all'" class="term-chip chip-neutral">{{ titleName(titleFilter) }}</span>
-            <span v-if="sourceFilter !== 'all'" class="term-chip chip-neutral">{{ fmt.source(sourceFilter) }}</span>
-            <span v-if="languageFilter !== 'all'" class="term-chip chip-neutral">{{ fmt.lang(languageFilter) }}</span>
-            <span v-if="minRating > 0 || maxRating < 10" class="term-chip chip-neutral">Rating {{ minRating }}–{{ maxRating }}</span>
+        </div>
+      </section>
+
+      <!-- Result summary -->
+      <div class="mb-3 mt-4 flex flex-wrap items-center justify-between gap-2">
+        <p class="text-sm text-base-content/70" aria-live="polite">
+          Showing <b class="text-base-content">{{ rangeStart }}–{{ rangeEnd }}</b> of
+          <b class="text-base-content">{{ fmt.num(filteredReviews.length) }}</b> matching reviews
+          <span class="text-base-content/50">(from {{ fmt.num(allReviews.length) }} total)</span>
+        </p>
+        <p v-if="ratingAverage !== null" class="text-sm text-base-content/70">Mean rating of matches: <b class="text-base-content">{{ fmt.rating2(ratingAverage) }}</b> / 10</p>
+      </div>
+
+      <!-- Empty match state -->
+      <div v-if="!filteredReviews.length" class="card rounded-2xl border border-base-300 bg-base-100">
+        <div class="card-body items-center px-6 py-12 text-center">
+          <h2 class="text-lg font-extrabold">No reviews match these filters</h2>
+          <p class="max-w-md text-sm text-base-content/70">Try a shorter search term, widen the rating range, or clear the filters to see all {{ fmt.num(allReviews.length) }} reviews.</p>
+          <button type="button" class="btn btn-primary btn-sm mt-3 rounded-full" @click="clearFilters">Clear filters</button>
+        </div>
+      </div>
+
+      <template v-else>
+        <!-- Desktop table -->
+        <section class="hidden overflow-hidden rounded-2xl border border-base-300 bg-base-100 lg:block" aria-label="Review table">
+          <div class="overflow-x-auto">
+            <table class="table table-sm">
+              <thead>
+                <tr>
+                  <th class="w-8"><span class="sr-only">Expand</span></th>
+                  <th>Title</th>
+                  <th>Reviewer</th>
+                  <th class="text-right">Rating</th>
+                  <th>Source</th>
+                  <th>Language</th>
+                  <th>Date</th>
+                  <th class="min-w-[280px]">Summary</th>
+                </tr>
+              </thead>
+              <tbody>
+                <template v-for="rev in pageReviews" :key="rev.id">
+                  <tr class="align-top hover:bg-base-200/60">
+                    <td class="pr-0">
+                      <button type="button" class="btn btn-ghost btn-xs btn-square rounded-full" :aria-expanded="isExpanded(rev.id) ? 'true' : 'false'" :aria-controls="'review-body-' + rev.id" :aria-label="(isExpanded(rev.id) ? 'Collapse' : 'Expand') + ' review ' + rev.id" @click="toggleExpanded(rev.id)">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 transition-transform" :class="isExpanded(rev.id) ? 'rotate-90' : ''" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
+                      </button>
+                    </td>
+                    <td class="whitespace-nowrap">
+                      <a :href="titleLink(rev.title_id)" class="link-hover link text-xs font-semibold">{{ titleName(rev.title_id) }}</a>
+                    </td>
+                    <td class="whitespace-nowrap text-xs" dir="auto">{{ rev.author }}</td>
+                    <td class="text-right">
+                      <span class="badge badge-outline border-base-300 font-mono text-xs">{{ fmt.rating(rev.rating) }}</span>
+                    </td>
+                    <td>
+                      <span class="badge badge-outline badge-sm border-base-300" :style="{ color: sourceColor(rev.source) }">{{ fmt.source(rev.source) }}</span>
+                    </td>
+                    <td class="whitespace-nowrap text-xs">{{ fmt.lang(rev.lang) }}</td>
+                    <td class="whitespace-nowrap text-xs text-base-content/60">{{ fmt.date(rev.date) }}</td>
+                    <td class="max-w-md">
+                      <p class="line-clamp-2 text-xs leading-relaxed" dir="auto" v-html="highlight(rev.summary, searchQuery)"></p>
+                    </td>
+                  </tr>
+                  <tr v-if="isExpanded(rev.id)" :id="'review-body-' + rev.id" class="bg-base-200/60">
+                    <td></td>
+                    <td colspan="7" class="py-3">
+                      <div class="rounded-xl border border-base-300 bg-base-100 p-4">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                          <p class="text-xs font-semibold uppercase tracking-[0.06em] text-base-content/60">Review {{ rev.id }} · {{ fmt.source(rev.source) }} · {{ fmt.date(rev.date) }}</p>
+                          <a :href="titleLink(rev.title_id)" class="btn btn-ghost btn-xs rounded-full">Open {{ titleName(rev.title_id) }} →</a>
+                        </div>
+                        <p class="mt-2 text-sm font-semibold" dir="auto" v-html="highlight(rev.summary, searchQuery)"></p>
+                        <p class="mt-2 whitespace-pre-line font-serif text-lg italic leading-relaxed" dir="auto" :lang="langCode(rev.lang)" v-html="highlight(rev.body, searchQuery)"></p>
+                        <div class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-base-content/60">
+                          <span dir="auto">Reviewed by {{ rev.author }}</span>
+                          <span>Rating {{ fmt.rating(rev.rating) }}/10</span>
+                          <a v-if="rev.permalink" :href="rev.permalink" target="_blank" rel="noopener noreferrer" class="link">View on {{ fmt.source(rev.source) }} ↗</a>
+                        </div>
+                      </div>
+                    </td>
+                  </tr>
+                </template>
+              </tbody>
+            </table>
           </div>
         </section>
 
-        <!-- Result summary -->
-        <div class="mt-4 flex flex-wrap items-center justify-between gap-2">
-          <p class="text-xs opacity-70" aria-live="polite">
-            Showing <span class="font-semibold tabular">{{ rangeStart }}–{{ rangeEnd }}</span> of
-            <span class="font-semibold tabular">{{ fmt.num(filteredReviews.length) }}</span> matching reviews
-            <span class="opacity-60">(from {{ fmt.num(allReviews.length) }} total)</span>
-          </p>
-          <p v-if="ratingAverage !== null" class="text-xs opacity-70">Mean rating of matches: <span class="font-semibold tabular">{{ fmt.rating2(ratingAverage) }}</span>/10</p>
-        </div>
-
-        <!-- Empty match state -->
-        <div v-if="!filteredReviews.length" class="glass-card mt-3 flex flex-col items-center justify-center rounded-2xl px-6 py-12 text-center">
-          <p class="text-base font-semibold">No reviews match these filters</p>
-          <p class="mt-1 max-w-md text-sm opacity-65">Try a shorter search term, widen the rating range, or clear the filters to see all {{ allReviews.length }} reviews.</p>
-          <button type="button" class="btn btn-primary btn-sm mt-4" @click="clearFilters">Clear filters</button>
-        </div>
-
-        <template v-else>
-          <!-- Desktop table -->
-          <section class="glass-card mt-3 hidden rounded-2xl p-2 md:block">
-            <div class="scroll-x">
-              <table class="table table-sm">
-                <thead>
-                  <tr>
-                    <th class="w-8"></th>
-                    <th>Title</th>
-                    <th>Reviewer</th>
-                    <th class="text-right">Rating</th>
-                    <th>Source</th>
-                    <th>Language</th>
-                    <th>Date</th>
-                    <th class="min-w-[280px]">Summary</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <template v-for="rev in pageReviews" :key="rev.id">
-                    <tr class="align-top transition-colors hover:bg-base-100/20">
-                      <td class="pr-0">
-                        <button type="button" class="btn btn-ghost btn-xs btn-square" :aria-expanded="isExpanded(rev.id) ? 'true' : 'false'" :aria-controls="'review-body-' + rev.id" :aria-label="(isExpanded(rev.id) ? 'Collapse' : 'Expand') + ' review ' + rev.id" @click="toggleExpanded(rev.id)">
-                          <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 transition-transform" :class="{ 'rotate-90': isExpanded(rev.id) }" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
-                        </button>
-                      </td>
-                      <td class="whitespace-nowrap">
-                        <a :href="'title.html?id=' + encodeURIComponent(rev.title_id)" class="link link-hover text-xs font-semibold text-primary">{{ titleName(rev.title_id) }}</a>
-                      </td>
-                      <td class="whitespace-nowrap text-xs" dir="auto">{{ rev.author }}</td>
-                      <td class="text-right">
-                        <span class="badge badge-ghost badge-sm tabular">{{ fmt.rating(rev.rating) }}</span>
-                      </td>
-                      <td>
-                        <span class="badge badge-sm" :class="rev.source === 'imdb' ? 'badge-primary' : 'badge-secondary'">{{ fmt.source(rev.source) }}</span>
-                      </td>
-                      <td class="whitespace-nowrap text-xs">{{ fmt.lang(rev.lang) }}</td>
-                      <td class="whitespace-nowrap text-xs opacity-70">{{ fmt.date(rev.date) }}</td>
-                      <td class="max-w-md">
-                        <p class="clamp-2 text-xs leading-relaxed" dir="auto" v-html="highlight(rev.summary, searchQuery)"></p>
-                      </td>
-                    </tr>
-                    <tr v-if="isExpanded(rev.id)" :id="'review-body-' + rev.id" class="bg-base-100/15">
-                      <td></td>
-                      <td colspan="7" class="py-3">
-                        <div class="rounded-xl border border-base-content/10 bg-base-100/30 p-3 sm:p-4">
-                          <p class="text-xs font-semibold uppercase tracking-wider opacity-50">Review {{ rev.id }} · {{ fmt.source(rev.source) }} · {{ fmt.date(rev.date) }}</p>
-                          <p class="mt-2 text-sm font-semibold" dir="auto" v-html="highlight(rev.summary, searchQuery)"></p>
-                          <p class="mt-2 whitespace-pre-line text-sm leading-relaxed opacity-85" dir="auto" :lang="langCode(rev.lang)" v-html="highlight(rev.body, searchQuery)"></p>
-                          <p class="mt-3 text-[11px] opacity-55" dir="auto">Reviewed by {{ rev.author }} · rating {{ fmt.rating(rev.rating) }}/10</p>
-                        </div>
-                      </td>
-                    </tr>
-                  </template>
-                </tbody>
-              </table>
-            </div>
-          </section>
-
-          <!-- Mobile cards -->
-          <section class="mt-3 grid gap-3 md:hidden" aria-label="Review list">
-            <article v-for="rev in pageReviews" :key="'m' + rev.id" class="glass-card rounded-2xl p-3.5">
+        <!-- Mobile cards -->
+        <section class="grid gap-3 lg:hidden" aria-label="Review list">
+          <article v-for="rev in pageReviews" :key="'m' + rev.id" class="card rounded-2xl border border-base-300 bg-base-100">
+            <div class="card-body gap-0 p-4">
               <div class="flex flex-wrap items-center gap-1.5">
-                <a :href="'title.html?id=' + encodeURIComponent(rev.title_id)" class="min-w-0 truncate text-sm font-semibold text-primary">{{ titleName(rev.title_id) }}</a>
-                <span class="ml-auto badge badge-ghost badge-sm tabular">{{ fmt.rating(rev.rating) }}/10</span>
+                <a :href="titleLink(rev.title_id)" class="link-hover link min-w-0 truncate text-sm font-extrabold">{{ titleName(rev.title_id) }}</a>
+                <span class="badge badge-outline badge-sm ml-auto border-base-300 font-mono">{{ fmt.rating(rev.rating) }}/10</span>
               </div>
               <p class="mt-2 text-sm leading-snug" dir="auto" v-html="highlight(rev.summary, searchQuery)"></p>
               <div class="mt-2 flex flex-wrap items-center gap-1.5 text-[11px]">
-                <span class="badge badge-sm" :class="rev.source === 'imdb' ? 'badge-primary' : 'badge-secondary'">{{ fmt.source(rev.source) }}</span>
+                <span class="badge badge-outline badge-sm border-base-300" :style="{ color: sourceColor(rev.source) }">{{ fmt.source(rev.source) }}</span>
                 <span class="badge badge-ghost badge-sm">{{ fmt.lang(rev.lang) }}</span>
-                <span class="opacity-65">{{ fmt.date(rev.date) }}</span>
+                <span class="text-base-content/60">{{ fmt.date(rev.date) }}</span>
               </div>
-              <p class="mt-1.5 text-[11px] opacity-60" dir="auto">by {{ rev.author }}</p>
-              <button type="button" class="btn btn-ghost btn-xs mt-2 px-1" :aria-expanded="isExpanded(rev.id) ? 'true' : 'false'" :aria-controls="'review-body-' + rev.id" @click="toggleExpanded(rev.id)">
-                <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5 transition-transform" :class="{ 'rotate-90': isExpanded(rev.id) }" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
+              <p class="mt-1.5 text-[11px] text-base-content/60" dir="auto">by {{ rev.author }}</p>
+              <button type="button" class="btn btn-ghost btn-xs mt-2 self-start rounded-full px-2" :aria-expanded="isExpanded(rev.id) ? 'true' : 'false'" :aria-controls="'review-mobile-' + rev.id" @click="toggleExpanded(rev.id)">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5 transition-transform" :class="isExpanded(rev.id) ? 'rotate-90' : ''" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
                 {{ isExpanded(rev.id) ? 'Hide full review' : 'Read full review' }}
               </button>
-              <div v-if="isExpanded(rev.id)" :id="'review-body-' + rev.id" class="mt-2 rounded-xl border border-base-content/10 bg-base-100/30 p-3">
-                <p class="whitespace-pre-line text-sm leading-relaxed opacity-90" dir="auto" :lang="langCode(rev.lang)" v-html="highlight(rev.body, searchQuery)"></p>
-                <p class="mt-2 text-[11px] opacity-50">Review {{ rev.id }} · {{ fmt.source(rev.source) }} · rating {{ fmt.rating(rev.rating) }}/10</p>
+              <div v-if="isExpanded(rev.id)" :id="'review-mobile-' + rev.id" class="mt-2 rounded-xl border border-base-300 bg-base-200 p-3">
+                <p class="whitespace-pre-line font-serif text-lg italic leading-relaxed" dir="auto" :lang="langCode(rev.lang)" v-html="highlight(rev.body, searchQuery)"></p>
+                <div class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-base-content/60">
+                  <span>Review {{ rev.id }} · rating {{ fmt.rating(rev.rating) }}/10</span>
+                  <a v-if="rev.permalink" :href="rev.permalink" target="_blank" rel="noopener noreferrer" class="link">View on {{ fmt.source(rev.source) }} ↗</a>
+                </div>
               </div>
-            </article>
-          </section>
-
-          <!-- Pagination -->
-          <nav class="mt-4 flex flex-wrap items-center justify-between gap-2" aria-label="Review pages">
-            <p class="text-xs opacity-60">Page <span class="font-semibold tabular">{{ safePage }}</span> of <span class="tabular">{{ pageCount }}</span></p>
-            <div class="flex flex-wrap items-center gap-1">
-              <button type="button" class="btn btn-sm" :disabled="safePage <= 1" @click="prevPage" aria-label="Previous page">Prev</button>
-              <button v-for="p in pageList" :key="'p' + p" type="button" class="btn btn-sm" :class="p === safePage ? 'btn-primary' : 'btn-ghost'" :disabled="p === '…'" :aria-current="p === safePage ? 'page' : null" @click="goToPage(p)">{{ p }}</button>
-              <button type="button" class="btn btn-sm" :disabled="safePage >= pageCount" @click="nextPage" aria-label="Next page">Next</button>
             </div>
-          </nav>
-        </template>
+          </article>
+        </section>
+
+        <!-- Pagination -->
+        <nav class="mt-4 flex flex-wrap items-center justify-between gap-3" aria-label="Review pages">
+          <p class="text-xs text-base-content/60">Page <b class="text-base-content">{{ safePage }}</b> of {{ pageCount }} · {{ fmt.num(filteredReviews.length) }} results</p>
+          <div class="join">
+            <button type="button" class="btn btn-sm join-item rounded-l-full" :disabled="safePage <= 1" @click="prevPage" aria-label="Previous page">« Prev</button>
+            <button v-for="(p, i) in pageList(pageCount, safePage)" :key="'pg-' + i" type="button" class="btn btn-sm join-item"
+                    :class="p === safePage ? 'btn-primary' : ''" :disabled="p === '…'" :aria-current="p === safePage ? 'page' : null" @click="goToPage(p)">{{ p }}</button>
+            <button type="button" class="btn btn-sm join-item rounded-r-full" :disabled="safePage >= pageCount" @click="nextPage" aria-label="Next page">Next »</button>
+          </div>
+        </nav>
       </template>
+    </template>
 
-      <div v-else class="glass-card rounded-2xl p-10 text-center">
-        <h2 class="text-base font-semibold">No reviews in this payload</h2>
-        <p class="mt-1 text-sm opacity-65">Run the scraper and pipeline to populate the review corpus, then regenerate <code class="font-mono">web/data.js</code>.</p>
-      </div>
-    </main>
-    <site-footer></site-footer>
-  </div>
+    <div v-else class="alert border border-base-300 bg-base-100">
+      <span>No reviews in this payload yet.</span>
+    </div>
+  </main>
 
-  <script src="https://unpkg.com/vue@3/dist/vue.global.prod.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
-  <script src="data.js" charset="utf-8"></script>
-  <script src="common.js"></script>
-  <script>
-    App.boot({
-      data: function () {
-        return {
-          searchInput: '',
-          searchQuery: '',
-          titleFilter: 'all',
-          sourceFilter: 'all',
-          languageFilter: 'all',
-          minRating: 0,
-          maxRating: 10,
-          pageSize: 25,
-          page: 1,
-          expandedIds: []
-        };
+  <site-footer></site-footer>
+</div>
+
+<script src="https://unpkg.com/vue@3.5.13/dist/vue.global.prod.js"></script>
+<script src="data.js"></script>
+<script src="common.js"></script>
+<script>
+(function () {
+  'use strict';
+  var params = new URLSearchParams(window.location.search || '');
+  var requestedTitle = (params.get('title') || '').trim();
+  var requestedSource = (params.get('source') || '').trim();
+  var requestedLang = (params.get('lang') || '').trim();
+  var requestedQuery = (params.get('q') || '').trim();
+  var sourceList = ((window.SITE_DATA || {}).reviews || []).map(function (r) { return r.source; });
+  var langList = ((window.SITE_DATA || {}).reviews || []).map(function (r) { return r.lang; });
+
+  App.boot({
+    data: function () {
+      return {
+        searchInput: requestedQuery,
+        searchQuery: requestedQuery,
+        titleFilter: requestedTitle || 'all',
+        sourceFilter: requestedSource && sourceList.indexOf(requestedSource) !== -1 ? requestedSource : 'all',
+        languageFilter: requestedLang && langList.indexOf(requestedLang) !== -1 ? requestedLang : 'all',
+        minRating: 0,
+        maxRating: 10,
+        pageSize: 25,
+        page: 1,
+        expandedIds: []
+      };
+    },
+    computed: {
+      allReviews: function () { return this.DATA.reviews || []; },
+      titleOptions: function () {
+        return (this.DATA.titles || []).slice().sort(function (a, b) { return String(a.title).localeCompare(String(b.title)); });
       },
-      computed: {
-        allReviews: function () { return this.DATA.reviews || []; },
-        titleOptions: function () {
-          return (this.DATA.titles || []).slice().sort(function (a, b) { return String(a.title).localeCompare(String(b.title)); });
-        },
-        sourceOptions: function () {
-          var set = {};
-          this.allReviews.forEach(function (r) { if (r.source) set[r.source] = true; });
-          return Object.keys(set).sort();
-        },
-        languageOptions: function () {
-          var set = {};
-          this.allReviews.forEach(function (r) { if (r.lang) set[r.lang] = true; });
-          return Object.keys(set).sort();
-        },
-        languageCount: function () { return this.languageOptions.length; },
-        hasActiveFilters: function () {
-          return !!(this.searchInput || this.searchQuery || this.titleFilter !== 'all' || this.sourceFilter !== 'all' ||
-            this.languageFilter !== 'all' || this.minRating > 0 || this.maxRating < 10);
-        },
-        filteredReviews: function () {
-          var q = (this.searchQuery || '').toLowerCase();
-          var title = this.titleFilter;
-          var source = this.sourceFilter;
-          var lang = this.languageFilter;
-          var minR = Number(this.minRating) || 0;
-          var maxR = this.maxRating === '' || this.maxRating === null ? 10 : Number(this.maxRating);
-          return this.allReviews.filter(function (r) {
-            if (title !== 'all' && r.title_id !== title) return false;
-            if (source !== 'all' && r.source !== source) return false;
-            if (lang !== 'all' && r.lang !== lang) return false;
-            var rating = Number(r.rating);
-            if (isFinite(rating)) {
-              if (rating < minR || rating > maxR) return false;
-            } else if (minR > 0 || maxR < 10) {
-              return false;
-            }
-            if (q) {
-              var hay = ((r.body || '') + ' ' + (r.summary || '') + ' ' + (r.author || '')).toLowerCase();
-              if (hay.indexOf(q) === -1) return false;
-            }
-            return true;
-          }).sort(function (a, b) {
-            return String(b.date || '').localeCompare(String(a.date || '')) || (b.id || 0) - (a.id || 0);
-          });
-        },
-        ratingAverage: function () {
-          var vals = this.filteredReviews.map(function (r) { return Number(r.rating); }).filter(function (n) { return isFinite(n); });
-          if (!vals.length) return null;
-          return vals.reduce(function (a, b) { return a + b; }, 0) / vals.length;
-        },
-        pageCount: function () { return Math.max(1, Math.ceil(this.filteredReviews.length / this.pageSize)); },
-        safePage: function () { return Math.min(Math.max(1, this.page), this.pageCount); },
-        pageReviews: function () { return App.paginate(this.filteredReviews, this.safePage, this.pageSize); },
-        rangeStart: function () { return this.filteredReviews.length ? (this.safePage - 1) * this.pageSize + 1 : 0; },
-        rangeEnd: function () { return Math.min(this.filteredReviews.length, this.safePage * this.pageSize); },
-        pageList: function () {
-          var total = this.pageCount;
-          var current = this.safePage;
-          if (total <= 7) {
-            var all = [];
-            for (var i = 1; i <= total; i++) all.push(i);
-            return all;
+      sourceOptions: function () {
+        var set = {};
+        this.allReviews.forEach(function (r) { if (r.source) set[r.source] = true; });
+        return Object.keys(set).sort();
+      },
+      languageOptions: function () {
+        var set = {};
+        this.allReviews.forEach(function (r) { if (r.lang) set[r.lang] = true; });
+        var order = ['en', 'ur-roman', 'mixed', 'ur-arabic'];
+        var out = [];
+        order.forEach(function (l) { if (set[l]) { out.push(l); delete set[l]; } });
+        Object.keys(set).sort().forEach(function (l) { out.push(l); });
+        return out;
+      },
+      hasActiveFilters: function () {
+        return !!(this.searchInput || this.searchQuery || this.titleFilter !== 'all' || this.sourceFilter !== 'all' ||
+          this.languageFilter !== 'all' || this.minRating > 0 || this.maxRating < 10);
+      },
+      filteredReviews: function () {
+        var q = (this.searchQuery || '').toLowerCase();
+        var title = this.titleFilter;
+        var source = this.sourceFilter;
+        var lang = this.languageFilter;
+        var minR = Number(this.minRating) || 0;
+        var maxR = this.maxRating === '' || this.maxRating === null ? 10 : Number(this.maxRating);
+        return this.allReviews.filter(function (r) {
+          if (title !== 'all' && r.title_id !== title) return false;
+          if (source !== 'all' && r.source !== source) return false;
+          if (lang !== 'all' && r.lang !== lang) return false;
+          var rating = Number(r.rating);
+          if (isFinite(rating)) {
+            if (rating < minR || rating > maxR) return false;
+          } else if (minR > 0 || maxR < 10) {
+            return false;
           }
-          var pages = [1];
-          var start = Math.max(2, current - 1);
-          var end = Math.min(total - 1, current + 1);
-          if (start > 2) pages.push('…');
-          for (var p = start; p <= end; p++) pages.push(p);
-          if (end < total - 1) pages.push('…');
-          pages.push(total);
-          return pages;
-        }
+          if (q) {
+            var hay = ((r.body || '') + ' ' + (r.summary || '') + ' ' + (r.author || '')).toLowerCase();
+            if (hay.indexOf(q) === -1) return false;
+          }
+          return true;
+        }).sort(function (a, b) {
+          return String(b.date || '').localeCompare(String(a.date || '')) || (b.id || 0) - (a.id || 0);
+        });
       },
-      watch: {
-        searchInput: function () { this.applySearchDebounced(); },
-        searchQuery: function () { this.page = 1; },
-        titleFilter: function () { this.page = 1; },
-        sourceFilter: function () { this.page = 1; },
-        languageFilter: function () { this.page = 1; },
-        pageSize: function () { this.page = 1; },
-        minRating: function (val) {
-          if (Number(val) > Number(this.maxRating)) this.maxRating = Number(val);
-          this.page = 1;
-        },
-        maxRating: function (val) {
-          if (Number(val) < Number(this.minRating)) this.minRating = Number(val);
-          this.page = 1;
-        }
+      ratingAverage: function () {
+        var vals = this.filteredReviews.map(function (r) { return Number(r.rating); }).filter(function (n) { return isFinite(n); });
+        if (!vals.length) return null;
+        return vals.reduce(function (a, b) { return a + b; }, 0) / vals.length;
       },
-      methods: {
-        applySearchDebounced: function () {},
-        applySearchNow: function () {
-          this.searchQuery = this.searchInput;
-        },
-        clearFilters: function () {
-          this.searchInput = '';
-          this.searchQuery = '';
-          this.titleFilter = 'all';
-          this.sourceFilter = 'all';
-          this.languageFilter = 'all';
-          this.minRating = 0;
-          this.maxRating = 10;
-          this.page = 1;
-        },
-        isExpanded: function (id) { return this.expandedIds.indexOf(id) !== -1; },
-        toggleExpanded: function (id) {
-          var i = this.expandedIds.indexOf(id);
-          if (i === -1) this.expandedIds.push(id);
-          else this.expandedIds.splice(i, 1);
-        },
-        langCode: function (lang) {
-          if (lang === 'ur-arabic') return 'ur';
-          if (lang === 'ur-roman') return 'ur-Latn';
-          return 'en';
-        },
-        prevPage: function () { if (this.safePage > 1) this.page = this.safePage - 1; },
-        nextPage: function () { if (this.safePage < this.pageCount) this.page = this.safePage + 1; },
-        goToPage: function (p) {
-          if (p === '…') return;
-          this.page = Math.min(Math.max(1, Number(p)), this.pageCount);
-        }
+      pageCount: function () { return Math.max(1, Math.ceil(this.filteredReviews.length / this.pageSize)); },
+      safePage: function () { return Math.min(Math.max(1, this.page), this.pageCount); },
+      pageReviews: function () { return App.paginate(this.filteredReviews, this.safePage, this.pageSize); },
+      rangeStart: function () { return this.filteredReviews.length ? (this.safePage - 1) * this.pageSize + 1 : 0; },
+      rangeEnd: function () { return Math.min(this.filteredReviews.length, this.safePage * this.pageSize); }
+    },
+    watch: {
+      searchInput: function () { if (this._debouncedSearch) this._debouncedSearch(); },
+      searchQuery: function () { this.page = 1; this.syncUrl(); },
+      titleFilter: function () { this.page = 1; this.syncUrl(); },
+      sourceFilter: function () { this.page = 1; this.syncUrl(); },
+      languageFilter: function () { this.page = 1; this.syncUrl(); },
+      pageSize: function () { this.page = 1; },
+      minRating: function (val) {
+        if (Number(val) > Number(this.maxRating)) this.maxRating = Number(val);
+        this.page = 1;
       },
-      created: function () {
-        this.applySearchDebounced = App.debounce(this.applySearchNow, 250);
-      },
-      mounted: function () {
-        if (this.expandedIds.length) this.expandedIds = [];
+      maxRating: function (val) {
+        if (Number(val) < Number(this.minRating)) this.minRating = Number(val);
+        this.page = 1;
       }
-    });
-  </script>
+    },
+    methods: {
+      sourceColor: function (source) {
+        var c = App.colors();
+        return source === 'imdb' ? c.clusters[4] : c.clusters[1];
+      },
+      clearFilters: function () {
+        this.searchInput = '';
+        this.searchQuery = '';
+        this.titleFilter = 'all';
+        this.sourceFilter = 'all';
+        this.languageFilter = 'all';
+        this.minRating = 0;
+        this.maxRating = 10;
+        this.page = 1;
+        this.syncUrl();
+      },
+      syncUrl: function () {
+        try {
+          var qs = [];
+          if (this.titleFilter !== 'all') qs.push('title=' + encodeURIComponent(this.titleFilter));
+          if (this.sourceFilter !== 'all') qs.push('source=' + encodeURIComponent(this.sourceFilter));
+          if (this.languageFilter !== 'all') qs.push('lang=' + encodeURIComponent(this.languageFilter));
+          if (this.searchQuery) qs.push('q=' + encodeURIComponent(this.searchQuery));
+          window.history.replaceState(null, '', 'reviews.html' + (qs.length ? '?' + qs.join('&') : ''));
+        } catch (e) { /* file:// may restrict history updates */ }
+      },
+      isExpanded: function (id) { return this.expandedIds.indexOf(id) !== -1; },
+      toggleExpanded: function (id) {
+        var i = this.expandedIds.indexOf(id);
+        if (i === -1) this.expandedIds.push(id);
+        else this.expandedIds.splice(i, 1);
+      },
+      langCode: function (lang) {
+        if (lang === 'ur-arabic') return 'ur';
+        if (lang === 'ur-roman') return 'ur-Latn';
+        return 'en';
+      },
+      prevPage: function () { if (this.safePage > 1) this.page = this.safePage - 1; },
+      nextPage: function () { if (this.safePage < this.pageCount) this.page = this.safePage + 1; },
+      goToPage: function (p) {
+        if (p === '…') return;
+        this.page = Math.min(Math.max(1, Number(p)), this.pageCount);
+      }
+    },
+    created: function () {
+      var self = this;
+      this._debouncedSearch = App.debounce(function () {
+        self.searchQuery = self.searchInput.trim();
+      }, 250);
+    },
+    mounted: function () {
+      var ids = (this.DATA.titles || []).map(function (t) { return t.id; });
+      if (this.titleFilter !== 'all' && ids.indexOf(this.titleFilter) === -1) this.titleFilter = 'all';
+      if (this.languageFilter !== 'all' && this.languageOptions.indexOf(this.languageFilter) === -1) this.languageFilter = 'all';
+      if (this.sourceFilter !== 'all' && this.sourceOptions.indexOf(this.sourceFilter) === -1) this.sourceFilter = 'all';
+    }
+  });
+})();
+</script>
 </body>
 </html>

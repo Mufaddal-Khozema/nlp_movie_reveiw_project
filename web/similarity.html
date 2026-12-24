@@ -1,375 +1,380 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="dark">
+<html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Similarity Map · PakReview NLP</title>
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/daisyui@4.12.24/dist/full.min.css">
-  <script src="https://cdn.tailwindcss.com/3.4.16"></script>
-  <script>
-    tailwind.config = {
-      theme: { extend: { fontFamily: { sans: ['ui-sans-serif', 'system-ui', 'Segoe UI', 'Roboto', 'Arial', 'sans-serif'] } } }
-    };
-  </script>
-  <link rel="stylesheet" href="styles.css">
-  <script>
-    (function () {
-      try {
-        var t = localStorage.getItem('pr-theme');
-        if (t === 'dark' || t === 'light') document.documentElement.setAttribute('data-theme', t);
-      } catch (e) {}
-    })();
-  </script>
+<meta charset="utf-8">
+<title>Similarity — Pakistan's Best</title>
+<meta name="description" content="Similarity deep dive: titles positioned by the similarity of their review language, cluster listings, nearest neighbours with cosine scores, and the full pairwise similarity matrix.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;600;800&family=Newsreader:ital@0;1&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/daisyui@4.12.24/dist/full.min.css">
+<script src="https://cdn.tailwindcss.com/3.4.16"></script>
+<script src="theme.js"></script>
+<style>[v-cloak] { display: none !important; }</style>
 </head>
-<body class="page-bg" data-page="similarity">
-  <div id="app" v-cloak>
-    <site-nav></site-nav>
-    <main class="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 sm:py-8">
-      <header class="mb-5 flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <p class="text-xs font-semibold uppercase tracking-[0.18em] text-primary">Similarity</p>
-          <h1 class="mt-1 text-2xl font-bold tracking-tight sm:text-3xl">Similarity Map</h1>
-          <p class="mt-1 max-w-2xl text-sm opacity-70">Titles positioned by thematic similarity of their review language. Click a point or pick a title to see its nearest neighbours and the pairwise similarity matrix.</p>
-        </div>
-        <div class="flex flex-wrap items-center gap-2">
-          <span class="badge badge-outline badge-sm">method: {{ method }}</span>
-          <span class="badge badge-ghost badge-sm">{{ labels.length }} titles · {{ clusterSummaries.length }} clusters</span>
-        </div>
-      </header>
+<body data-page="similarity" class="min-h-screen bg-base-200 font-sans text-base-content antialiased">
+<div id="app" v-cloak>
+  <site-nav></site-nav>
 
-      <template v-if="labels.length">
-        <section class="grid gap-4 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
-          <!-- Scatter map -->
-          <div class="glass-card rounded-2xl p-4 sm:p-5">
-            <div class="flex items-start justify-between gap-2">
+  <main class="mx-auto max-w-7xl px-4 pb-10 pt-8 sm:px-6">
+    <header class="mb-6">
+      <p class="mb-2 text-xs font-semibold uppercase tracking-[0.08em] text-base-content/60">Deep dive · Similarity</p>
+      <h1 class="max-w-[18ch] text-[clamp(34px,6vw,68px)] font-extrabold leading-[1.02] tracking-[-0.03em]">The title map</h1>
+      <p class="mb-4 mt-3 max-w-[52ch] font-serif text-xl italic text-base-content/70">Every film and drama placed by how alike its review language is to the others. Click a bubble, a heatmap cell or a name to see that title's nearest neighbours.</p>
+      <div class="flex flex-wrap gap-2">
+        <span class="badge badge-outline h-auto max-w-full whitespace-normal border-base-300 py-1 text-left">{{ method }}</span>
+        <span class="badge badge-outline border-base-300">{{ labels.length }} titles</span>
+        <span class="badge badge-outline border-base-300">{{ clusters.length }} clusters</span>
+        <a href="index.html" class="btn btn-primary btn-sm rounded-full">Open the atlas →</a>
+      </div>
+    </header>
+
+    <template v-if="labels.length">
+      <div ref="mapCard" class="grid gap-5 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+        <!-- Scatter / bubble map -->
+        <section class="card rounded-2xl border border-base-300 bg-base-100">
+          <div class="card-body p-5 sm:p-6">
+            <div class="flex flex-wrap items-start justify-between gap-2">
               <div>
-                <h2 class="text-sm font-semibold">Title map (2D projection)</h2>
-                <p class="mt-0.5 text-xs opacity-60">Points coloured by agglomerative cluster. Click a point to update the similar-title list.</p>
+                <h2 class="text-xs font-semibold uppercase tracking-[0.06em] text-base-content/60">Similarity map</h2>
+                <p class="mt-1 max-w-[60ch] text-sm text-base-content/70">A 2D projection of the pairwise similarity matrix. Bubbles are coloured by cluster and sized by review count; the selected title has a thicker outline.</p>
               </div>
-              <span class="badge badge-ghost badge-sm">2D MDS</span>
+              <span class="badge badge-outline border-base-300">2D projection</span>
             </div>
-            <div v-if="coords.length" class="chart-box mt-3 h-96">
-              <canvas id="simScatter" aria-label="Scatter plot of titles positioned by similarity" role="img"></canvas>
+            <div v-if="coords.length" class="relative mt-3 h-[360px] sm:h-[430px] lg:h-[490px]">
+              <canvas id="ch-sim-scatter" role="img" aria-label="Bubble chart of titles positioned by review-text similarity and coloured by cluster"></canvas>
             </div>
-            <p v-else class="mt-6 rounded-xl border border-dashed border-base-content/15 p-8 text-center text-sm opacity-60">No 2D coordinates in the similarity output yet.</p>
-            <div v-if="clusterSummaries.length" class="mt-3 flex flex-wrap gap-x-4 gap-y-1.5 border-t border-base-content/10 pt-3 text-[11px] opacity-75">
-              <span v-for="cl in clusterSummaries" :key="cl.id" class="inline-flex items-center gap-1.5">
-                <span class="inline-block h-2.5 w-2.5 rounded-full" :style="{ backgroundColor: clusterColor(cl.id) }"></span>
-                <span class="font-semibold">Cluster {{ cl.id + 1 }}</span>
-                <span class="opacity-70">{{ cl.members.map(function (m) { return titleName(m); }).join(', ') }}</span>
-              </span>
+            <div v-else class="alert mt-3 border border-base-300 bg-base-200">
+              <span>No 2D coordinates in the similarity output yet — use the neighbour list and matrix below.</span>
             </div>
+            <p class="mt-2 text-xs text-base-content/60">Bubble size tracks how many reviews a title has ({{ minReviews }}–{{ maxReviews }} in this corpus); position comes from the 2D projection of cosine similarity.</p>
           </div>
-
-          <!-- Similar list + picker -->
-          <aside class="glass-card rounded-2xl p-4 sm:p-5">
-            <div class="flex items-start justify-between gap-2">
-              <div>
-                <h2 class="text-sm font-semibold">Most similar titles</h2>
-                <p class="mt-0.5 text-xs opacity-60">Ranked cosine similarity for the selected title.</p>
-              </div>
-              <a v-if="selectedTitle" :href="'title.html?id=' + encodeURIComponent(selectedIdSafe)" class="btn btn-ghost btn-xs shrink-0">Open title →</a>
-            </div>
-            <label class="mt-3 flex flex-col gap-1 text-xs">
-              <span class="font-medium opacity-65">Pick a title</span>
-              <select v-model="selectedId" class="select select-bordered select-sm w-full bg-base-100/40">
-                <option v-for="id in labels" :key="id" :value="id">{{ titleName(id) }}</option>
-              </select>
-            </label>
-            <div v-if="selectedTitle" class="mt-3 flex flex-wrap items-center gap-1.5 text-[11px] opacity-70">
-              <span class="badge badge-sm" :class="selectedTitle.type === 'show' ? 'badge-secondary' : 'badge-primary'">{{ fmt.type(selectedTitle.type) }}</span>
-              <span>{{ selectedTitle.year }}</span>
-              <span>· avg {{ fmt.rating(selectedTitle.avg_rating) }}/10</span>
-              <span class="ml-auto badge badge-ghost badge-sm">Cluster {{ clusterOf(selectedIdSafe) + 1 }}</span>
-            </div>
-            <ol class="mt-3 flex flex-col gap-2">
-              <li v-for="(s, idx) in similarRows" :key="s.id">
-                <a :href="'title.html?id=' + encodeURIComponent(s.id)" class="group block rounded-xl border border-base-content/10 bg-base-100/25 p-3 transition-colors hover:border-primary/50">
-                  <div class="flex items-center gap-2">
-                    <span class="badge badge-ghost badge-xs tabular">{{ idx + 1 }}</span>
-                    <span class="min-w-0 truncate text-sm font-semibold group-hover:text-primary">{{ s.title }}</span>
-                    <span class="ml-auto shrink-0 badge badge-sm tabular" :class="s.score >= 0.6 ? 'badge-success' : 'badge-ghost'">{{ fmt.score(s.score) }}</span>
-                  </div>
-                  <div class="mt-2 flex items-center gap-2">
-                    <div class="track flex-1"><span :style="{ width: Math.max(0, Math.min(100, Math.round(s.score * 100))) + '%', backgroundColor: clusterColor(s.cluster) }"></span></div>
-                    <span class="shrink-0 text-[11px] opacity-55">{{ s.year }} · {{ fmt.type(s.type) }}</span>
-                  </div>
-                </a>
-              </li>
-              <li v-if="!similarRows.length" class="rounded-xl border border-dashed border-base-content/15 p-4 text-center text-sm opacity-60">No other titles to compare yet.</li>
-            </ol>
-            <p class="mt-3 text-[11px] leading-relaxed opacity-50">Clusters are computed once from the full similarity matrix. Scores are cosine similarities between title review centroids.</p>
-          </aside>
         </section>
 
-        <!-- Matrix heatmap -->
-        <section class="glass-card mt-4 rounded-2xl p-4 sm:p-5">
+        <!-- Neighbour list -->
+        <aside class="card rounded-2xl border border-base-300 bg-base-100">
+          <div class="card-body p-5">
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <h2 class="text-xs font-semibold uppercase tracking-[0.06em] text-base-content/60">Nearest neighbours</h2>
+                <p class="mt-1 text-sm text-base-content/70">Cosine similarity to every other title, highest first.</p>
+              </div>
+              <a v-if="selectedTitle" :href="titleLink(selectedIdSafe)" class="btn btn-ghost btn-xs shrink-0 rounded-full">Open title →</a>
+            </div>
+
+            <label class="mt-3 flex flex-col gap-1 text-xs text-base-content/60">
+              <span class="font-semibold uppercase tracking-[0.06em]">Pick a title</span>
+              <select v-model="selectedId" class="select select-bordered mt-1 h-10 w-full rounded-full bg-base-100 text-sm text-base-content" aria-label="Pick a title to inspect">
+                <option v-for="id in labels" :key="'opt-' + id" :value="id">{{ titleName(id) }}</option>
+              </select>
+            </label>
+
+            <p v-if="selectedTitle" class="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-base-content/70">
+              <span class="inline-block h-2.5 w-2.5 rounded-full" :style="{ background: clusterColor(selectedTitle.cluster_id) }"></span>
+              <span>{{ selectedTitle.year }} · {{ fmt.kind(selectedTitle) }} · {{ clusterLabel(selectedTitle.cluster_id) }} · {{ fmt.rating(selectedTitle.avg_rating) }}/10</span>
+            </p>
+
+            <ol class="mt-3 max-h-[360px] divide-y divide-base-300 overflow-y-auto pr-1 sm:max-h-[420px] lg:max-h-[400px]">
+              <li v-for="(s, idx) in similarRows" :key="'sim-' + s.id" class="flex items-center gap-2 py-2">
+                <span class="w-5 shrink-0 text-right font-mono text-[11px] text-base-content/50">{{ idx + 1 }}</span>
+                <span class="inline-block h-2.5 w-2.5 shrink-0 rounded-full" :style="{ background: clusterColor(s.cluster) }"></span>
+                <span class="min-w-0 flex-1">
+                  <a :href="titleLink(s.id)" class="link-hover link block truncate text-sm font-semibold">{{ s.title }}</a>
+                  <span class="block truncate text-[11px] text-base-content/60">{{ s.year }} · {{ fmt.kind(s) }} · {{ clusterLabel(s.cluster) }}</span>
+                </span>
+                <progress class="progress progress-primary hidden h-1.5 w-16 shrink-0 sm:block" :value="Math.round(s.score * 100)" max="100" :aria-label="'Similarity ' + fmt.score(s.score)"></progress>
+                <span class="badge badge-outline w-12 shrink-0 border-base-300 font-mono text-[11px]">{{ fmt.score(s.score) }}</span>
+              </li>
+              <li v-if="!similarRows.length" class="py-4 text-sm text-base-content/60">No other titles to compare yet.</li>
+            </ol>
+          </div>
+        </aside>
+      </div>
+
+      <!-- Cluster cards -->
+      <section class="mt-10">
+        <div class="mb-4">
+          <p class="mb-1 text-xs font-semibold uppercase tracking-[0.08em] text-base-content/60">Clusters</p>
+          <h2 class="text-[clamp(24px,3vw,34px)] font-extrabold leading-tight tracking-[-0.02em]">{{ clusters.length }} groups, read from the reviews</h2>
+          <p class="mt-1 max-w-[64ch] text-sm text-base-content/70">Agglomerative clusters over the similarity matrix. Each label is a human summary of the titles that group together, not a genre tag.</p>
+        </div>
+        <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          <article v-for="cl in clusters" :key="'cl-' + cl.id" class="card overflow-hidden rounded-2xl border border-base-300 bg-base-100">
+            <div class="h-1.5 w-full" :style="{ background: clusterColor(cl.id) }"></div>
+            <div class="card-body gap-2 p-4">
+              <div class="flex items-start justify-between gap-2">
+                <h3 class="text-base font-extrabold leading-tight tracking-[-0.01em]">{{ cl.label }}</h3>
+                <span class="badge badge-outline shrink-0 border-base-300">{{ (cl.members || []).length }} titles</span>
+              </div>
+              <div class="flex flex-wrap gap-1.5">
+                <a v-for="mid in (cl.members || [])" :key="'m-' + cl.id + '-' + mid" :href="titleLink(mid)" class="badge badge-outline border-base-300 hover:border-primary">{{ titleName(mid) }}</a>
+              </div>
+              <button type="button" class="btn btn-ghost btn-xs mt-1 self-start rounded-full" @click="selectCluster(cl)">Compare on the map ↑</button>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <!-- Full matrix -->
+      <section class="card mt-8 rounded-2xl border border-base-300 bg-base-100">
+        <div class="card-body p-5 sm:p-6">
           <div class="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <h2 class="text-sm font-semibold">Similarity matrix</h2>
-              <p class="mt-0.5 max-w-2xl text-xs opacity-60">Pairwise similarity between title review centroids. Darker teal means more similar; click a row or column label to select that title.</p>
+              <h2 class="text-xs font-semibold uppercase tracking-[0.06em] text-base-content/60">Full similarity matrix</h2>
+              <p class="mt-1 max-w-[72ch] text-sm text-base-content/70">Pairwise cosine similarity between title review profiles. Darker teal means more similar; click a row or column label (or any cell) to switch the selected title. The diagonal is 1.00 by definition.</p>
             </div>
-            <label class="flex cursor-pointer items-center gap-2 text-xs" :class="{ 'opacity-45': !matrixAvailable }">
-              <span class="font-medium opacity-70">Show heatmap</span>
-              <input v-model="showMatrix" type="checkbox" class="toggle toggle-primary toggle-sm" :disabled="!matrixAvailable" aria-label="Toggle similarity matrix heatmap">
+            <label class="flex cursor-pointer items-center gap-2 text-xs text-base-content/70">
+              <span>Show heatmap</span>
+              <input v-model="showMatrix" type="checkbox" class="toggle toggle-primary toggle-sm" aria-label="Toggle similarity matrix heatmap">
             </label>
           </div>
 
-          <div v-if="!matrixAvailable" class="mt-3 rounded-xl border border-dashed border-base-content/15 p-6 text-center text-sm opacity-60">
-            Heatmap is limited to small corpora ({{ labels.length }} titles here). Use the map and the ranked similar list instead.
-          </div>
-          <div v-else-if="showMatrix" class="scroll-x mt-3 rounded-xl border border-base-content/10 bg-base-100/10 p-1">
-            <table class="table table-xs">
+          <div v-if="showMatrix" class="mt-4 max-h-[620px] overflow-auto rounded-xl border border-base-300">
+            <table class="table table-xs border-separate border-spacing-0">
               <thead>
                 <tr>
-                  <th class="sticky left-0 z-10 bg-base-200/90 text-left">Title</th>
-                  <th v-for="id in labels" :key="id" class="text-center">
-                    <button type="button" class="link link-hover whitespace-nowrap text-[11px]" :title="titleName(id)" @click="selectTitle(id)">{{ shortName(id) }}</button>
+                  <th class="sticky left-0 top-0 z-30 min-w-[170px] bg-base-100 px-2 py-1.5 text-left text-[11px] font-semibold text-base-content/60">Title</th>
+                  <th v-for="id in labels" :key="'h-' + id" class="sticky top-0 z-20 bg-base-100 p-0.5 text-center align-bottom">
+                    <button type="button" class="mx-auto block w-[34px] cursor-pointer truncate text-[10px] leading-tight"
+                            :class="id === selectedIdSafe ? 'font-bold text-primary' : 'text-base-content/60 hover:text-base-content'"
+                            :title="titleName(id)" :aria-label="'Select ' + titleName(id)" @click="selectTitle(id)">{{ shortName(id) }}</button>
                   </th>
                 </tr>
               </thead>
               <tbody>
-                <tr v-for="(rowId, i) in labels" :key="rowId">
-                  <th class="sticky left-0 z-10 whitespace-nowrap bg-base-200/90 text-left">
-                    <button type="button" class="link link-hover text-[11px]" :class="{ 'text-primary font-semibold': rowId === selectedIdSafe }" @click="selectTitle(rowId)">{{ titleName(rowId) }}</button>
+                <tr v-for="(rowId, i) in labels" :key="'r-' + rowId">
+                  <th scope="row" class="sticky left-0 z-10 min-w-[170px] bg-base-100 px-2 py-0.5 text-left font-normal">
+                    <button type="button" class="flex w-full cursor-pointer items-center gap-1.5 text-[11px]"
+                            :class="rowId === selectedIdSafe ? 'font-bold text-primary' : 'hover:text-primary'" @click="selectTitle(rowId)">
+                      <span class="inline-block h-2 w-2 shrink-0 rounded-full" :style="{ background: clusterColor(clusterOf(rowId)) }"></span>
+                      <span class="truncate">{{ titleName(rowId) }}</span>
+                    </button>
                   </th>
-                  <td v-for="(colId, j) in labels" :key="colId" class="p-0.5">
-                    <div class="heat-cell" :class="{ 'ring-2 ring-primary/70': rowId === selectedIdSafe || colId === selectedIdSafe }"
-                      :style="heatStyle(cellScore(i, j))"
-                      :title="titleName(rowId) + ' ↔ ' + titleName(colId) + ': ' + fmt.score(cellScore(i, j))">
-                      {{ fmt.score(cellScore(i, j)) }}
-                    </div>
+                  <td v-for="(colId, j) in labels" :key="'c-' + rowId + '-' + colId" class="p-[2px]">
+                    <div class="flex h-7 w-[34px] cursor-pointer items-center justify-center rounded text-[9px] font-mono"
+                         :class="rowId === selectedIdSafe || colId === selectedIdSafe ? 'ring-2 ring-primary' : ''"
+                         :style="cellStyle(i, j)"
+                         :title="titleName(rowId) + ' ↔ ' + titleName(colId) + ': ' + fmt.score(cellScore(i, j))"
+                         @click="selectTitle(colId)">{{ fmt.score(cellScore(i, j)) }}</div>
                   </td>
                 </tr>
               </tbody>
             </table>
           </div>
-        </section>
-      </template>
 
-      <div v-else class="glass-card rounded-2xl p-10 text-center">
-        <h2 class="text-base font-semibold">No similarity data in this payload</h2>
-        <p class="mt-1 text-sm opacity-65">Run the cross-title similarity stage to populate the title map, ranked neighbours and matrix.</p>
-      </div>
-    </main>
-    <site-footer></site-footer>
-  </div>
+          <p class="mt-2 text-xs text-base-content/60">
+            Known related pairs recovered in each other's top-three neighbours: <b class="text-base-content">{{ knownRecovered }}/{{ knownPairs.length }}</b>.
+            <a href="method.html" class="link">Read the method →</a>
+          </p>
+        </div>
+      </section>
+    </template>
 
-  <script src="https://unpkg.com/vue@3/dist/vue.global.prod.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
-  <script src="data.js" charset="utf-8"></script>
-  <script src="common.js"></script>
-  <script>
-    (function () {
-      var params = new URLSearchParams(window.location.search || '');
-      var requestedId = (params.get('id') || '').trim();
-      App.boot({
-        data: function () {
-          return {
-            selectedId: requestedId,
-            showMatrix: true
-          };
-        },
-        computed: {
-          sim: function () { return this.DATA.similarity || {}; },
-          labels: function () { return this.sim.labels || []; },
-          matrix: function () { return this.sim.matrix || []; },
-          coords: function () { return this.sim.coords || []; },
-          method: function () { return this.sim.method || 'cosine'; },
-          selectedIdSafe: function () {
-            return this.labels.indexOf(this.selectedId) !== -1 ? this.selectedId : (this.labels[0] || '');
-          },
-          selectedTitle: function () { return this.titleIndex[this.selectedIdSafe] || null; },
-          clusterSummaries: function () {
-            return (this.sim.clusters || []).slice().sort(function (a, b) { return (a.id || 0) - (b.id || 0); });
-          },
-          matrixAvailable: function () { return this.labels.length > 0 && this.labels.length <= 25; },
-          similarRows: function () {
-            var id = this.selectedIdSafe;
-            var i = this.labels.indexOf(id);
-            if (i === -1) return [];
-            var row = this.matrix[i] || [];
-            var self = this;
-            var rows = [];
-            this.labels.forEach(function (other, j) {
-              if (other === id) return;
-              var t = self.titleIndex[other] || {};
-              rows.push({
-                id: other, title: t.title || other, score: Number(row[j]) || 0,
-                year: t.year || '—', type: t.type || '',
-                cluster: self.clusterOf(other)
-              });
-            });
-            rows.sort(function (a, b) { return b.score - a.score || String(a.title).localeCompare(String(b.title)); });
-            return rows;
-          },
-          scatterClusters: function () {
-            var groups = {};
-            var self = this;
-            this.coords.forEach(function (c) {
-              var key = (c.cluster === undefined || c.cluster === null) ? 0 : Number(c.cluster);
-              if (!groups[key]) groups[key] = [];
-              groups[key].push({
-                x: Number(c.x) || 0, y: Number(c.y) || 0, id: c.id, title: self.titleName(c.id)
-              });
-            });
-            return Object.keys(groups).map(Number).sort(function (a, b) { return a - b; }).map(function (key) {
-              return { cluster: key, points: groups[key] };
-            });
-          },
-          scatterBounds: function () {
-            if (!this.coords.length) return { xMin: -1, xMax: 1, yMin: -1, yMax: 1 };
-            var xs = this.coords.map(function (c) { return Number(c.x) || 0; });
-            var ys = this.coords.map(function (c) { return Number(c.y) || 0; });
-            var minX = Math.min.apply(null, xs), maxX = Math.max.apply(null, xs);
-            var minY = Math.min.apply(null, ys), maxY = Math.max.apply(null, ys);
-            var padX = Math.max(0.4, (maxX - minX) * 0.28);
-            var padY = Math.max(0.4, (maxY - minY) * 0.28);
-            return { xMin: minX - padX, xMax: maxX + padX, yMin: minY - padY, yMax: maxY + padY };
-          }
-        },
-        watch: {
-          selectedId: function (val) {
-            var self = this;
-            if (this.labels.indexOf(val) === -1) {
-              this.selectedId = this.selectedIdSafe;
-            }
-          }
-        },
-        methods: {
-          selectTitle: function (id) {
-            if (!id) return;
-            this.selectedId = id;
-          },
-          clusterOf: function (id) {
-            for (var i = 0; i < this.coords.length; i++) {
-              if (this.coords[i].id === id) return Number(this.coords[i].cluster) || 0;
-            }
-            return 0;
-          },
-          cellScore: function (i, j) {
-            var row = this.matrix[i];
-            if (!row) return 0;
-            var v = row[j];
-            return isFinite(Number(v)) ? Number(v) : 0;
-          },
-          shortName: function (id) {
-            var name = this.titleName(id);
-            return name.length > 13 ? name.slice(0, 12) + '…' : name;
-          },
-          drawCharts: function () {
-            App.chart('simScatter', () => this.buildScatterConfig());
-          },
-          buildScatterConfig: function () {
-            var c = App.colors();
-            var self = this;
-            var clusters = this.scatterClusters;
-            var bounds = this.scatterBounds;
-            var datasets = clusters.map(function (g) {
-              var color = c.clusters[g.cluster % c.clusters.length] || c.palette[g.cluster % c.palette.length];
+    <div v-else class="alert border border-base-300 bg-base-100">
+      <span>No similarity data in this payload. Run the cross-title similarity stage to populate the map, neighbours and matrix.</span>
+    </div>
+  </main>
+
+  <site-footer></site-footer>
+</div>
+
+<script src="https://unpkg.com/vue@3.5.13/dist/vue.global.prod.js"></script>
+<script src="data.js"></script>
+<script src="common.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+<script>
+(function () {
+  'use strict';
+  var params = new URLSearchParams(window.location.search || '');
+  var requestedId = (params.get('id') || '').trim();
+
+  App.boot({
+    data: function () {
+      return { selectedId: requestedId, showMatrix: true };
+    },
+    computed: {
+      labels: function () { return this.sim.labels || []; },
+      matrix: function () { return this.sim.matrix || []; },
+      coords: function () { return this.sim.coords || []; },
+      method: function () { return this.sim.method || 'cosine similarity'; },
+      coordIndex: function () {
+        var map = {};
+        this.coords.forEach(function (c) { map[c.id] = c; });
+        return map;
+      },
+      selectedIdSafe: function () {
+        return this.labels.indexOf(this.selectedId) !== -1 ? this.selectedId : (this.labels[0] || '');
+      },
+      selectedTitle: function () { return this.titleIndex[this.selectedIdSafe] || null; },
+      similarRows: function () {
+        var id = this.selectedIdSafe;
+        var i = this.labels.indexOf(id);
+        if (i === -1) return [];
+        var row = this.matrix[i] || [];
+        var self = this;
+        var rows = [];
+        this.labels.forEach(function (other, j) {
+          if (other === id) return;
+          var t = self.titleIndex[other] || {};
+          rows.push({
+            id: other,
+            title: t.title || other,
+            type: t.type || '',
+            year: t.year || '—',
+            score: Number(row[j]) || 0,
+            cluster: self.clusterOf(other)
+          });
+        });
+        rows.sort(function (a, b) { return b.score - a.score || String(a.title).localeCompare(String(b.title)); });
+        return rows;
+      },
+      reviewRange: function () {
+        var counts = (this.DATA.titles || []).map(function (t) { return Number(t.review_count) || 0; });
+        if (!counts.length) return { min: 0, max: 0 };
+        return { min: Math.min.apply(null, counts), max: Math.max.apply(null, counts) };
+      },
+      minReviews: function () { return this.reviewRange.min; },
+      maxReviews: function () { return this.reviewRange.max; },
+      knownPairs: function () {
+        return (this.DATA.eval && this.DATA.eval.similarity && this.DATA.eval.similarity.known_pairs_in_top3) || [];
+      },
+      knownRecovered: function () { return this.knownPairs.length; }
+    },
+    watch: {
+      selectedId: function () {
+        var self = this;
+        if (this.labels.indexOf(this.selectedId) === -1) {
+          this.selectedId = this.selectedIdSafe;
+          return;
+        }
+        try { window.history.replaceState(null, '', 'similarity.html?id=' + encodeURIComponent(this.selectedId)); } catch (e) { /* file:// */ }
+        this.$nextTick(function () { self.drawScatter(); });
+      }
+    },
+    methods: {
+      selectTitle: function (id) {
+        if (!id) return;
+        this.selectedId = id;
+      },
+      selectCluster: function (cl) {
+        if (cl && cl.members && cl.members.length) this.selectedId = cl.members[0];
+        var el = this.$refs.mapCard;
+        if (el && el.scrollIntoView) {
+          var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+          el.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
+        }
+      },
+      clusterOf: function (id) {
+        var t = this.titleIndex[id];
+        if (t && t.cluster_id !== undefined && t.cluster_id !== null) return Number(t.cluster_id) || 0;
+        var co = this.coordIndex[id];
+        return co ? (Number(co.cluster) || 0) : 0;
+      },
+      cellScore: function (i, j) {
+        var row = this.matrix[i];
+        if (!row) return 0;
+        var v = row[j];
+        return isFinite(Number(v)) ? Number(v) : 0;
+      },
+      cellStyle: function (i, j) {
+        return this.heatStyle(this.cellScore(i, j), '--pos');
+      },
+      shortName: function (id) {
+        var name = this.titleName(id);
+        return name.length > 6 ? name.slice(0, 5) + '…' : name;
+      },
+      drawScatter: function () {
+        var self = this;
+        App.chart('ch-sim-scatter', function () {
+          var c = App.colors();
+          var sel = self.selectedIdSafe;
+          var selIdx = self.labels.indexOf(sel);
+          var datasets = self.clusters.map(function (cl) {
+            var color = self.clusterColor(cl.id);
+            var pts = (cl.members || []).map(function (id) {
+              var co = self.coordIndex[id] || { x: 0, y: 0 };
+              var t = self.titleIndex[id] || {};
+              var idx = self.labels.indexOf(id);
+              var row = self.matrix[idx] || [];
+              var sim = Number(row[selIdx]) || 0;
+              var base = 5 + 1.15 * Math.sqrt(Number(t.review_count) || 1);
+              var isSel = id === sel;
               return {
-                label: 'Cluster ' + (g.cluster + 1),
-                data: g.points.map(function (p) {
-                  return { x: p.x, y: p.y, id: p.id, title: p.title };
-                }),
-                backgroundColor: color,
-                borderColor: c.dark ? '#0f172a' : '#ffffff',
-                borderWidth: 2,
-                pointRadius: 7,
-                pointHoverRadius: 10,
-                pointHitRadius: 18
+                x: Number(co.x) || 0,
+                y: Number(co.y) || 0,
+                r: isSel ? base + 3 : base,
+                id: id,
+                title: t.title || id,
+                kind: fmt.kind(t),
+                year: t.year || '—',
+                avg: t.avg_rating,
+                rc: t.review_count || 0,
+                sim: sim,
+                isSel: isSel
               };
             });
-
-            var labelPlugin = {
-              id: 'pointLabels',
-              afterDatasetsDraw: function (chart) {
-                var ctx = chart.ctx;
-                var small = chart.width < 520;
-                ctx.save();
-                ctx.font = '600 ' + (small ? 9 : 10) + 'px ui-sans-serif, system-ui, sans-serif';
-                ctx.fillStyle = c.text;
-                ctx.textBaseline = 'middle';
-                chart.data.datasets.forEach(function (ds, di) {
-                  var meta = chart.getDatasetMeta(di);
-                  if (meta.hidden) return;
-                  meta.data.forEach(function (el, idx) {
-                    var raw = (ds.data && ds.data[idx]) || {};
-                    var title = raw.title || raw.id || '';
-                    var maxLen = small ? 12 : 17;
-                    var label = title.length > maxLen ? title.slice(0, maxLen - 1) + '…' : title;
-                    var nearRight = el.x > chart.chartArea.right - (small ? 54 : 80);
-                    ctx.textAlign = nearRight ? 'right' : 'left';
-                    var dx = nearRight ? -9 : 9;
-                    ctx.fillText(label, el.x + dx, el.y - 10);
-                  });
-                });
-                ctx.restore();
-              }
-            };
-
             return {
-              type: 'scatter',
-              data: { datasets: datasets },
-              plugins: [labelPlugin],
-              options: {
-                layout: { padding: { top: 10, right: 12, bottom: 4, left: 6 } },
-                onClick: function (evt, elements) {
-                  if (!elements || !elements.length) return;
-                  var el = elements[0];
-                  var ds = datasets[el.datasetIndex];
-                  var raw = ds && ds.data && ds.data[el.index];
-                  if (raw && raw.id) self.selectTitle(raw.id);
-                },
-                onHover: function (event, elements) {
-                  if (event && event.native && event.native.target) {
-                    event.native.target.style.cursor = (elements && elements.length) ? 'pointer' : 'default';
-                  }
-                },
-                plugins: {
-                  legend: Object.assign({ position: 'bottom' }, App.legendStyle()),
-                  tooltip: Object.assign(App.tooltipStyle(), {
-                    callbacks: {
-                      title: function (items) { return items[0].raw.title || items[0].raw.id; },
-                      label: function (ctx) {
-                        var raw = ctx.raw;
-                        var t = self.titleIndex[raw.id] || {};
-                        return [
-                          ' ' + fmt.type(t.type) + ' · ' + (t.year || '—') + ' · avg ' + fmt.rating(t.avg_rating),
-                          ' Cluster ' + (self.clusterOf(raw.id) + 1)
-                        ];
-                      }
-                    }
-                  })
-                },
-                scales: {
-                  x: {
-                    min: bounds.xMin, max: bounds.xMax,
-                    grid: { color: c.grid },
-                    border: { display: false },
-                    ticks: { color: c.muted, font: { size: 9 } }
-                  },
-                  y: {
-                    min: bounds.yMin, max: bounds.yMax,
-                    grid: { color: c.grid },
-                    border: { display: false },
-                    ticks: { color: c.muted, font: { size: 9 } }
-                  }
-                }
-              }
+              label: cl.label,
+              data: pts,
+              backgroundColor: pts.map(function (p) { return App.hexA(color, p.isSel ? 1 : 0.78); }),
+              borderColor: pts.map(function (p) { return p.isSel ? c.text : c.panel; }),
+              borderWidth: pts.map(function (p) { return p.isSel ? 3 : 1.5; }),
+              hoverBorderColor: c.text,
+              hoverBorderWidth: 2
             };
-          }
-        },
-        created: function () {
-          if (this.labels.indexOf(this.selectedId) === -1) {
-            this.selectedId = this.labels[0] || '';
-          }
-        },
-        mounted: function () {
-          this.$nextTick(() => this.drawCharts());
-        }
-      });
-    })();
-  </script>
+          });
+
+          return {
+            type: 'bubble',
+            data: { datasets: datasets },
+            options: {
+              layout: { padding: 8 },
+              onClick: function (evt, elements) {
+                if (!elements || !elements.length) return;
+                var el = elements[0];
+                var ds = datasets[el.datasetIndex];
+                var pt = ds && ds.data[el.index];
+                if (pt) self.selectTitle(pt.id);
+              },
+              onHover: function (evt, elements) {
+                if (evt.native && evt.native.target) {
+                  evt.native.target.style.cursor = (elements && elements.length) ? 'pointer' : 'default';
+                }
+              },
+              plugins: {
+                legend: Object.assign({ position: 'bottom' }, App.legendStyle()),
+                tooltip: Object.assign(App.tooltipStyle(), {
+                  callbacks: {
+                    title: function (items) { return items.length ? items[0].raw.title : ''; },
+                    label: function (ctx) {
+                      var p = ctx.raw;
+                      return [
+                        ' ' + p.kind + ' · ' + p.year + ' · rated ' + fmt.rating(p.avg) + ' · ' + p.rc + ' reviews',
+                        ' similarity to ' + self.titleName(sel) + ': ' + fmt.score(p.sim)
+                      ];
+                    }
+                  }
+                })
+              },
+              scales: {
+                x: { grid: { color: c.grid }, ticks: { display: false } },
+                y: { grid: { color: c.grid }, ticks: { display: false } }
+              }
+            }
+          };
+        });
+      }
+    },
+    mounted: function () {
+      var self = this;
+      if (this.labels.length && this.labels.indexOf(this.selectedId) === -1) {
+        this.selectedId = this.labels[0];
+      }
+      this.$nextTick(function () { self.drawScatter(); });
+    }
+  });
+})();
+</script>
 </body>
 </html>

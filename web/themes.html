@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Themes · PakReview NLP</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/daisyui@4.12.24/dist/full.min.css">
+  <script src="https://cdn.tailwindcss.com/3.4.16"></script>
+  <script>
+    tailwind.config = {
+      theme: { extend: { fontFamily: { sans: ['ui-sans-serif', 'system-ui', 'Segoe UI', 'Roboto', 'Arial', 'sans-serif'] } } }
+    };
+  </script>
+  <link rel="stylesheet" href="styles.css">
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem('pr-theme');
+        if (t === 'dark' || t === 'light') document.documentElement.setAttribute('data-theme', t);
+      } catch (e) {}
+    })();
+  </script>
+</head>
+<body class="page-bg" data-page="themes">
+  <div id="app" v-cloak>
+    <site-nav></site-nav>
+    <main class="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 sm:py-8">
+      <header class="mb-5 flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <p class="text-xs font-semibold uppercase tracking-[0.18em] text-primary">Themes</p>
+          <h1 class="mt-1 text-2xl font-bold tracking-tight sm:text-3xl">Recurring themes</h1>
+          <p class="mt-1 max-w-2xl text-sm opacity-70">NMF topics learned over review text (English + normalized Roman-Urdu tokens), with the titles that load most strongly on each theme.</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="badge badge-outline badge-sm">{{ themes.length }} themes</span>
+          <span class="badge badge-ghost badge-sm">mean coherence {{ fmt.score(evalThemes.coherence) }}</span>
+        </div>
+      </header>
+
+      <template v-if="themes.length">
+        <!-- Theme cards -->
+        <section class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3" aria-label="Theme cards">
+          <article v-for="th in themeCards" :key="th.id" class="glass-card flex flex-col rounded-2xl p-4 sm:p-5">
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                <p class="text-[11px] font-semibold uppercase tracking-wider opacity-50">Theme {{ th.id }}</p>
+                <h2 class="mt-0.5 text-base font-semibold leading-snug">{{ th.label }}</h2>
+              </div>
+              <span class="badge badge-ghost badge-sm shrink-0" title="NMF topic coherence">coh {{ fmt.score(th.coherence) }}</span>
+            </div>
+            <div class="mt-3 flex flex-wrap gap-1.5">
+              <span v-for="term in th.top_terms" :key="term" class="term-chip">{{ term }}</span>
+            </div>
+            <p class="mt-3 text-[11px] opacity-60">{{ th.titleCount }} {{ th.titleCount === 1 ? 'title' : 'titles' }} with weight ≥ 0.05</p>
+
+            <div class="mt-4 border-t border-base-content/10 pt-3">
+              <p class="text-[11px] font-semibold uppercase tracking-wider opacity-50">Top titles</p>
+              <ol class="mt-2 flex flex-col gap-1.5">
+                <li v-for="(t, idx) in th.topTitles" :key="t.id" class="flex items-center gap-2 text-xs">
+                  <span class="w-4 shrink-0 tabular opacity-45">{{ idx + 1 }}</span>
+                  <a :href="'title.html?id=' + encodeURIComponent(t.id)" class="min-w-0 truncate font-medium hover:text-primary">{{ t.title }}</a>
+                  <div class="ml-auto flex w-20 shrink-0 items-center gap-1.5 sm:w-24">
+                    <div class="track flex-1"><span :style="{ width: Math.max(0, Math.min(100, Math.round((t.weight / maxWeight) * 100))) + '%', backgroundColor: '#14b8a6' }"></span></div>
+                    <span class="w-8 shrink-0 text-right text-[11px] tabular opacity-60">{{ fmt.score(t.weight) }}</span>
+                  </div>
+                </li>
+                <li v-if="!th.topTitles.length" class="text-xs opacity-50">No title weights yet</li>
+              </ol>
+            </div>
+          </article>
+        </section>
+
+        <!-- Heatmap -->
+        <section class="glass-card mt-4 rounded-2xl p-4 sm:p-5">
+          <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+            <div>
+              <h2 class="text-sm font-semibold">Title × theme heatmap</h2>
+              <p class="mt-0.5 max-w-2xl text-xs opacity-60">NMF weight assigned to each title. Darker teal means a stronger weight; each title's weights sum to 1.</p>
+            </div>
+            <div class="flex shrink-0 items-center gap-2 text-[11px] opacity-65" aria-hidden="true">
+              <span class="tabular">0.00</span>
+              <div class="flex gap-0.5">
+                <span v-for="s in scaleSteps" :key="s" class="inline-block h-3 w-5 rounded-sm border border-base-content/10" :style="heatStyle(s)"></span>
+              </div>
+              <span class="tabular">{{ fmt.score(maxWeight) }}</span>
+            </div>
+          </div>
+
+          <div class="scroll-x mt-3 rounded-xl border border-base-content/10 bg-base-100/10 p-1">
+            <table class="table table-xs">
+              <thead>
+                <tr>
+                  <th class="sticky left-0 z-10 bg-base-200/90 text-left">Title</th>
+                  <th v-for="th in themes" :key="th.id" class="min-w-[5.5rem] text-center align-bottom">
+                    <span class="inline-block max-w-[6.5rem] whitespace-normal text-[11px] font-semibold leading-tight">{{ th.label }}</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="row in titleThemeRows" :key="row.id">
+                  <th class="sticky left-0 z-10 bg-base-200/90 text-left">
+                    <a :href="'title.html?id=' + encodeURIComponent(row.id)" class="link link-hover whitespace-nowrap text-xs">{{ row.title }}</a>
+                  </th>
+                  <td v-for="(w, j) in row.weights" :key="j" class="p-0.5">
+                    <div class="heat-cell" :style="cellStyle(w)"
+                      :title="row.title + ' × ' + themes[j].label + ': ' + fmt.score(w)">
+                      {{ fmt.score(w) }}
+                    </div>
+                  </td>
+                </tr>
+                <tr v-if="!titleThemeRows.length">
+                  <td :colspan="themes.length + 1" class="py-8 text-center text-sm opacity-60">No title-theme weights yet.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="mt-2 text-[11px] opacity-50">Method: {{ evalThemes.method || 'NMF on TF-IDF (word 1–2)' }} · horizontal scroll for narrower screens.</p>
+        </section>
+      </template>
+
+      <div v-else class="glass-card rounded-2xl p-10 text-center">
+        <h2 class="text-base font-semibold">No themes in this payload</h2>
+        <p class="mt-1 text-sm opacity-65">Run the theme analysis stage to populate NMF topics and title weights.</p>
+      </div>
+    </main>
+    <site-footer></site-footer>
+  </div>
+
+  <script src="https://unpkg.com/vue@3/dist/vue.global.prod.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+  <script src="data.js" charset="utf-8"></script>
+  <script src="common.js"></script>
+  <script>
+    App.boot({
+      computed: {
+        themes: function () {
+          return (this.DATA.themes || []).slice().sort(function (a, b) { return (a.id || 0) - (b.id || 0); });
+        },
+        evalThemes: function () { return (this.DATA.eval && this.DATA.eval.themes) || {}; },
+        titles: function () { return this.DATA.titles || []; },
+        maxWeight: function () {
+          var max = 0;
+          this.titles.forEach(function (t) {
+            (t.themes || []).forEach(function (tw) {
+              var w = Number(tw.weight) || 0;
+              if (w > max) max = w;
+            });
+          });
+          return max || 1;
+        },
+        titleThemeRows: function () {
+          var list = this.themes;
+          return this.titles.map(function (t) {
+            var map = {};
+            (t.themes || []).forEach(function (tw) { map[tw.label] = Number(tw.weight) || 0; });
+            return {
+              id: t.id,
+              title: t.title,
+              weights: list.map(function (th) { return map[th.label] || 0; })
+            };
+          });
+        },
+        themeCards: function () {
+          var titles = this.titles;
+          var maxW = this.maxWeight;
+          return this.themes.map(function (th) {
+            var rows = [];
+            titles.forEach(function (t) {
+              (t.themes || []).forEach(function (tw) {
+                if (tw.label === th.label) {
+                  rows.push({ id: t.id, title: t.title, weight: Number(tw.weight) || 0, avg: Number(t.avg_rating) || 0 });
+                }
+              });
+            });
+            rows.sort(function (a, b) { return b.weight - a.weight || b.avg - a.avg; });
+            return {
+              id: th.id,
+              label: th.label,
+              top_terms: th.top_terms || [],
+              coherence: th.coherence,
+              titleCount: rows.filter(function (r) { return r.weight >= 0.05; }).length,
+              topTitles: rows.slice(0, 3).map(function (r) {
+                return { id: r.id, title: r.title, weight: r.weight, norm: maxW ? r.weight / maxW : 0 };
+              })
+            };
+          });
+        },
+        scaleSteps: function () { return [0, 0.25, 0.5, 0.75, 1]; }
+      },
+      methods: {
+        cellStyle: function (weight) {
+          var w = Number(weight) || 0;
+          return this.heatStyle(this.maxWeight ? w / this.maxWeight : 0);
+        }
+      }
+    });
+  </script>
+</body>
+</html>

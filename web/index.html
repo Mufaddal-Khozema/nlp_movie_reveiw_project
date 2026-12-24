@@ -1,0 +1,809 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Pakistan's Best — Pakistani screens, mapped</title>
+<meta name="description" content="Pakistan's Best: an interactive atlas of Pakistani films and TV dramas, mapped by what reviewers actually say. Explore aspects, audience segments, recurring phrases, themes and look-alike titles.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;600;800&family=Newsreader:ital@0;1&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/daisyui@4.12.24/dist/full.min.css">
+<script src="https://cdn.tailwindcss.com/3.4.16"></script>
+<script src="theme.js"></script>
+<style>
+  [v-cloak] { display: none !important; }
+  html { scroll-padding-top: 0; }
+  @media (prefers-reduced-motion: no-preference) {
+    html { scroll-behavior: smooth; }
+    .bub { transition: fill-opacity .25s ease, stroke-width .25s ease, stroke .25s ease; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+  }
+</style>
+</head>
+<body data-page="index" class="min-h-screen bg-base-200 font-sans text-base-content antialiased">
+<div id="app" v-cloak>
+
+  <!-- ============================== ATLAS HERO ============================== -->
+  <section id="s0" class="flex h-[100svh] min-h-[560px] flex-col">
+    <div id="top" class="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-3 sm:px-6">
+      <a href="index.html" class="text-2xl font-extrabold tracking-tight">Pakistan's Best</a>
+      <span class="hidden font-serif text-sm italic text-base-content/60 lg:inline">Pakistani screens, mapped</span>
+      <div class="ml-auto flex items-center gap-1.5">
+        <details class="dropdown dropdown-end">
+          <summary class="btn btn-outline btn-sm rounded-full">Explore analysis
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
+          </summary>
+          <ul class="menu dropdown-content z-50 mt-2 w-56 rounded-box border border-base-300 bg-base-100 p-2 shadow-lg">
+            <li><a href="aspects.html">Aspect explorer</a></li>
+            <li><a href="opinions.html">Opinion mining</a></li>
+            <li><a href="segments.html">Audience segments</a></li>
+            <li><a href="similarity.html">Similarity</a></li>
+            <li><a href="themes.html">Themes</a></li>
+            <li><a href="reviews.html">Reviews browser</a></li>
+            <li><a href="method.html">Methodology</a></li>
+          </ul>
+        </details>
+        <span v-if="isMock" class="badge badge-warning badge-sm font-semibold" title="Design fixture — mock data, not real reviews">MOCK</span>
+        <theme-toggle></theme-toggle>
+      </div>
+    </div>
+
+    <div class="flex flex-col gap-2 px-3 pb-3 sm:flex-row sm:flex-wrap sm:items-center sm:px-6">
+      <input v-model="query" type="search" placeholder="Search a title" aria-label="Search a title"
+             class="input input-bordered h-9 w-full rounded-full bg-base-100 text-sm sm:w-56"
+             @keydown.enter="openBest">
+      <div class="flex items-center gap-2 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0">
+        <button type="button" class="btn btn-sm shrink-0 rounded-full"
+                :class="clusterFilter < 0 ? 'btn-primary' : 'btn-outline border-base-300 bg-base-100'"
+                :aria-pressed="clusterFilter < 0 ? 'true' : 'false'" @click="setCluster(-1)">All</button>
+        <button v-for="cl in clusters" :key="cl.id" type="button"
+                class="btn btn-sm shrink-0 rounded-full"
+                :class="clusterFilter === cl.id ? 'btn-primary' : 'btn-outline border-base-300 bg-base-100'"
+                :aria-pressed="clusterFilter === cl.id ? 'true' : 'false'" @click="setCluster(cl.id)">
+          <span class="inline-block h-2.5 w-2.5 rounded-full" :style="{ background: clusterColor(cl.id) }"></span>{{ cl.label }}
+        </button>
+      </div>
+      <button v-if="bestMatch" id="bm" type="button" class="btn btn-primary btn-sm shrink-0 rounded-full"
+              @click="openDialog(bestMatch.id)">Best match: {{ bestMatch.title }} →</button>
+    </div>
+
+    <div id="hero" class="flex min-h-0 flex-1 border-t border-base-300">
+      <div id="atlas" ref="atlas" class="relative min-h-[280px] min-w-0 flex-1">
+        <svg id="map" ref="map" :viewBox="viewBox" class="block h-full w-full" role="img" aria-label="Map of Pakistani films and shows grouped by theme">
+          <text v-for="a in anchors" :key="'lab-' + a.id" :x="a.x" :y="a.y" text-anchor="middle" font-weight="700"
+                :font-size="mobile ? 15 : 17" class="pointer-events-none select-none" :fill="clusterColor(a.id)">{{ a.label }}</text>
+          <circle v-for="b in bubbles" :key="b.id" class="bub cursor-pointer outline-none" :cx="b.x.toFixed(1)" :cy="b.y.toFixed(1)"
+                  :r="b.r.toFixed(1)" :fill="clusterColor(b.cluster_id)" :fill-opacity="dimmed(b) ? '0.12' : '0.85'"
+                  :stroke="selectedId === b.id ? 'var(--ink)' : 'var(--panel)'" :stroke-width="selectedId === b.id ? 5 : 2"
+                  tabindex="0" role="button" :aria-label="b.aria"
+                  @mousemove="onBubbleMove($event, b)" @mouseleave="tip.show = false"
+                  @focus="onBubbleFocus(b)" @blur="tip.show = false"
+                  @click="openDialog(b.id)" @keydown.enter.prevent="openDialog(b.id)" @keydown.space.prevent="openDialog(b.id)"></circle>
+        </svg>
+        <div id="tipb" role="tooltip" class="pointer-events-none absolute z-10 whitespace-nowrap rounded-md bg-primary px-2.5 py-1 text-xs text-primary-content"
+             :style="{ left: tip.x + 'px', top: tip.y + 'px', display: tip.show ? 'block' : 'none' }">{{ tip.text }}</div>
+        <button id="dn" type="button" class="btn btn-outline btn-sm absolute bottom-16 left-1/2 -translate-x-1/2 rounded-full bg-base-100"
+                @click="go('s1')">Browse all titles <span aria-hidden="true">↓</span></button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================== TITLE GRID ============================== -->
+  <section id="s1" class="mx-auto max-w-[1400px] px-[clamp(16px,5vw,64px)] pb-16 pt-10 sm:pt-14">
+    <div class="mb-4 flex flex-wrap items-end justify-between gap-3">
+      <div>
+        <p class="mb-1 text-xs font-semibold uppercase tracking-[0.08em] text-base-content/60">The whole shelf</p>
+        <h2 id="gc" class="text-[clamp(28px,4.5vw,48px)] font-extrabold leading-[1.02] tracking-[-0.03em]">{{ gridHeading }}</h2>
+      </div>
+      <p class="max-w-md text-sm text-base-content/60">Every card opens a quick look; the full page has charts for aspects, audience, rating, phrases and themes.</p>
+    </div>
+
+    <div class="mb-6 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+      <input v-model="query" type="search" placeholder="Search a title" aria-label="Search titles in the grid"
+             class="input input-bordered h-9 w-full rounded-full bg-base-100 text-sm sm:w-56">
+      <div class="flex flex-wrap items-center gap-2">
+        <button type="button" class="btn btn-sm rounded-full"
+                :class="clusterFilter < 0 ? 'btn-primary' : 'btn-outline border-base-300 bg-base-100'"
+                :aria-pressed="clusterFilter < 0 ? 'true' : 'false'" @click="setCluster(-1)">All</button>
+        <button v-for="cl in clusters" :key="'g-' + cl.id" type="button" class="btn btn-sm rounded-full"
+                :class="clusterFilter === cl.id ? 'btn-primary' : 'btn-outline border-base-300 bg-base-100'"
+                :aria-pressed="clusterFilter === cl.id ? 'true' : 'false'" @click="setCluster(cl.id)">
+          <span class="inline-block h-2.5 w-2.5 rounded-full" :style="{ background: clusterColor(cl.id) }"></span>{{ cl.label }}
+        </button>
+      </div>
+    </div>
+
+    <div v-if="hits.length" id="grid" class="grid grid-cols-[repeat(auto-fill,minmax(min(100%,170px),1fr))] gap-4">
+      <button v-for="t in hits" :key="t.id" type="button"
+              class="card overflow-hidden rounded-xl border border-base-300 bg-base-100 p-0 text-left text-base-content hover:border-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              @click="openDialog(t.id)">
+        <span class="flex aspect-[2/3] items-end p-3 text-xl font-extrabold leading-[1.05] tracking-tight" :style="gradientStyle(t.cluster_id)">{{ t.title }}</span>
+        <span class="block p-3 text-sm leading-snug">
+          <b>{{ t.year }}</b> · {{ fmt.kind(t) }}<br>
+          <span class="text-[13px] text-base-content/60">{{ fmt.rating(t.avg_rating) }} rated · {{ clusterLabel(t.cluster_id) }}</span>
+        </span>
+      </button>
+    </div>
+    <div v-else class="alert border border-base-300 bg-base-100">
+      <span>No titles match. Try a different name or filter.</span>
+      <button type="button" class="btn btn-primary btn-sm rounded-full" @click="resetFilters">Clear filters</button>
+    </div>
+  </section>
+
+  <!-- ============================== WHAT VIEWERS LOVE ============================== -->
+  <section id="n1" class="mx-auto flex min-h-[92vh] max-w-[1280px] flex-col justify-center px-[clamp(16px,5vw,64px)] py-16">
+    <p class="mb-2 text-xs font-semibold uppercase tracking-[0.08em] text-base-content/60">01 · What viewers love</p>
+    <h2 class="mb-3 max-w-[20ch] text-[clamp(28px,4.5vw,48px)] font-extrabold leading-[1.02] tracking-[-0.03em]">Craft is praised. Pacing is where praise stops.</h2>
+    <p class="mb-8 max-w-[52ch] font-serif text-xl italic text-base-content/70">Aspect-level sentiment across {{ fmt.num(corpus.reviews) }} reviews: how reviewers feel about acting, story, direction, music, visuals, dialogue, pacing and production — and which themes keep surfacing.</p>
+
+    <div class="grid gap-5 lg:grid-cols-[3fr_2fr]">
+      <div class="card rounded-2xl border border-base-300 bg-base-100">
+        <div class="card-body p-5 sm:p-6">
+          <h3 class="text-xs font-semibold uppercase tracking-[0.06em] text-base-content/60">Aspect sentiment across the corpus</h3>
+          <p class="mb-2 text-sm text-base-content/70">Mean polarity from −1 (damning) to +1 (rapturous). Hover a bar for mentions.</p>
+          <div class="relative h-72 sm:h-80"><canvas id="ch-aspects" role="img" aria-label="Diverging bar chart of mean sentiment per aspect across the corpus"></canvas></div>
+          <div class="mt-3 flex flex-wrap gap-2 text-xs">
+            <span v-if="topAspect" class="badge badge-outline border-base-300">Most discussed: <b class="ml-1">{{ fmt.aspect(topAspect.canonical) }}</b>&nbsp;· {{ fmt.num(topAspect.mentions) }} mentions</span>
+            <span v-if="mostContested" class="badge badge-outline border-base-300">Most contested: <b class="ml-1">{{ fmt.aspect(mostContested.canonical) }}</b>&nbsp;· {{ fmt.num(mostContested.neg) }} negative mentions</span>
+          </div>
+        </div>
+      </div>
+      <div class="card rounded-2xl border border-base-300 bg-base-100">
+        <div class="card-body p-5 sm:p-6">
+          <h3 class="text-xs font-semibold uppercase tracking-[0.06em] text-base-content/60">Themes across the corpus</h3>
+          <p class="mb-2 text-sm text-base-content/70">Average theme weight per title (share of a title's thematic signal).</p>
+          <div class="relative h-72 sm:h-80"><canvas id="ch-themes" role="img" aria-label="Bar chart of average theme weights across titles"></canvas></div>
+          <div class="mt-3 text-xs text-base-content/60">
+            {{ themesByWeight.length }} themes · strongest: <b class="text-base-content">{{ themesByWeight.length ? themesByWeight[0].label : '—' }}</b> · <a href="themes.html" class="link">Open the themes deep dive →</a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================== WHO REVIEWS ============================== -->
+  <section id="n2" class="mx-auto flex min-h-[92vh] max-w-[1280px] flex-col justify-center px-[clamp(16px,5vw,64px)] py-16">
+    <p class="mb-2 text-xs font-semibold uppercase tracking-[0.08em] text-base-content/60">02 · Who reviews</p>
+    <h2 class="mb-3 max-w-[20ch] text-[clamp(28px,4.5vw,48px)] font-extrabold leading-[1.02] tracking-[-0.03em]">Five kinds of viewers, two sources, four languages.</h2>
+    <p class="mb-8 max-w-[52ch] font-serif text-xl italic text-base-content/70">Each reviewer is assigned to an audience segment. The mix below shows which segments carry the conversation, where reviews come from, and how ratings are distributed.</p>
+
+    <div class="grid gap-5 lg:grid-cols-3">
+      <div class="card rounded-2xl border border-base-300 bg-base-100">
+        <div class="card-body p-5 sm:p-6">
+          <h3 class="text-xs font-semibold uppercase tracking-[0.06em] text-base-content/60">Share of reviews by audience segment</h3>
+          <div class="relative mx-auto h-64 w-full max-w-xs"><canvas id="ch-segments" role="img" aria-label="Doughnut chart of review share by audience segment"></canvas></div>
+          <a href="segments.html" class="link mt-2 text-sm">Open the segments deep dive →</a>
+        </div>
+      </div>
+      <div class="card rounded-2xl border border-base-300 bg-base-100">
+        <div class="card-body p-5 sm:p-6">
+          <h3 class="text-xs font-semibold uppercase tracking-[0.06em] text-base-content/60">Where the reviews come from</h3>
+          <div class="relative mx-auto h-64 w-full max-w-xs"><canvas id="ch-sources" role="img" aria-label="Doughnut chart of reviews by source (IMDb and Letterboxd)"></canvas></div>
+          <div class="mt-2 text-xs text-base-content/60">{{ fmt.num(corpus.reviews) }} reviews in total · {{ fmt.num(corpus.reviewers) }} distinct reviewers</div>
+        </div>
+      </div>
+      <div class="card rounded-2xl border border-base-300 bg-base-100">
+        <div class="card-body p-5 sm:p-6">
+          <h3 class="text-xs font-semibold uppercase tracking-[0.06em] text-base-content/60">Rating distribution</h3>
+          <div class="relative h-64 w-full"><canvas id="ch-ratings" role="img" aria-label="Histogram of review ratings from 0 to 10"></canvas></div>
+          <div class="mt-2 text-xs text-base-content/60">Corpus mean rating <b class="text-base-content">{{ fmt.rating2(corpus.avg_rating) }}</b> / 10</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="mt-5 grid gap-5 lg:grid-cols-[2fr_1fr]">
+      <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        <div v-for="(seg, i) in segmentStats" :key="seg.id" class="card rounded-2xl border border-base-300 bg-base-100">
+          <div class="card-body gap-1 p-4">
+            <div class="flex items-center justify-between gap-2">
+              <h4 class="font-bold leading-tight">{{ seg.label }}</h4>
+              <span class="badge badge-sm border-0 font-semibold text-white" :style="{ background: paletteColor(i) }">{{ fmt.pct1(seg.reviewShare) }}</span>
+            </div>
+            <p class="text-xs leading-snug text-base-content/70">{{ seg.description }}</p>
+            <div class="mt-1 flex flex-wrap gap-1">
+              <span v-for="term in (seg.top_terms || []).slice(0, 4)" :key="term" class="badge badge-ghost badge-sm">{{ term }}</span>
+            </div>
+            <p class="mt-1 text-[11px] text-base-content/60">{{ fmt.num(seg.size) }} reviewers in the fixture</p>
+          </div>
+        </div>
+      </div>
+      <div class="card rounded-2xl border border-base-300 bg-base-100">
+        <div class="card-body p-5">
+          <h3 class="text-xs font-semibold uppercase tracking-[0.06em] text-base-content/60">Languages reviewers write in</h3>
+          <p class="text-sm text-base-content/70">English dominates, with Roman Urdu and mixed-language reviews close behind and a small Urdu-script share.</p>
+          <div class="mt-2 flex h-4 w-full overflow-hidden rounded-md bg-base-300" role="img" aria-label="Stacked bar of review languages">
+            <span v-for="(l, i) in langStats" :key="l.key" class="block h-full" :style="{ width: l.pct + '%', background: paletteColor(i) }" :title="l.label + ': ' + l.count + ' (' + l.pct.toFixed(1) + '%)'"></span>
+          </div>
+          <ul class="mt-3 space-y-1.5 text-sm">
+            <li v-for="(l, i) in langStats" :key="'ll-' + l.key" class="flex items-center justify-between gap-2">
+              <span class="flex items-center gap-2"><span class="inline-block h-2.5 w-2.5 rounded-full" :style="{ background: paletteColor(i) }"></span>{{ l.label }}</span>
+              <span class="text-base-content/60">{{ fmt.num(l.count) }} · {{ l.pct.toFixed(1) }}%</span>
+            </li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================== PHRASES ============================== -->
+  <section id="n3" class="mx-auto flex min-h-[92vh] max-w-[1280px] flex-col justify-center px-[clamp(16px,5vw,64px)] py-16">
+    <p class="mb-2 text-xs font-semibold uppercase tracking-[0.08em] text-base-content/60">03 · Phrases they keep repeating</p>
+    <h2 class="mb-3 max-w-[20ch] text-[clamp(28px,4.5vw,48px)] font-extrabold leading-[1.02] tracking-[-0.03em]">The words reviewers reach for first.</h2>
+    <p class="mb-8 max-w-[52ch] font-serif text-xl italic text-base-content/70">Opinion phrases gathered from every title's review text. Bigger means more titles use the phrase; teal reads positive, pink reads negative.</p>
+
+    <div class="card rounded-2xl border border-base-300 bg-base-100">
+      <div class="card-body p-6 sm:p-8">
+        <div class="flex flex-wrap items-baseline gap-x-5 gap-y-2 leading-none">
+          <span v-for="p in phraseCloud" :key="p.term" class="inline-block cursor-default font-extrabold tracking-tight"
+                :style="{ fontSize: cloudStyle(p.weight, cloudMax, cloudMin).fontSize, opacity: cloudStyle(p.weight, cloudMax, cloudMin).opacity, color: polarityColor(p.polarity) }"
+                :title="p.term + ' · polarity ' + fmt.signed(p.polarity) + ' · used on ' + p.n + ' title' + (p.n === 1 ? '' : 's')">{{ p.term }}</span>
+        </div>
+        <div v-if="!phraseCloud.length" class="text-sm text-base-content/60">No phrases in this dataset yet.</div>
+        <div class="mt-6 flex flex-wrap items-center gap-4 border-t border-base-300 pt-4 text-xs text-base-content/60">
+          <span class="flex items-center gap-1.5"><span class="inline-block h-2.5 w-2.5 rounded-full bg-success"></span> positive phrase</span>
+          <span class="flex items-center gap-1.5"><span class="inline-block h-2.5 w-2.5 rounded-full bg-error"></span> negative phrase</span>
+          <span>size = {{ phraseCloud.length }} most-shared phrases across {{ dataTitleCount }} titles</span>
+          <a href="opinions.html" class="link ml-auto">Open the opinion mining deep dive →</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================== PICK WHAT TO WATCH ============================== -->
+  <section id="n4" class="mx-auto flex min-h-[92vh] max-w-[1280px] flex-col justify-center px-[clamp(16px,5vw,64px)] py-16">
+    <p class="mb-2 text-xs font-semibold uppercase tracking-[0.08em] text-base-content/60">04 · Pick what to watch tonight</p>
+    <h2 class="mb-3 max-w-[20ch] text-[clamp(28px,4.5vw,48px)] font-extrabold leading-[1.02] tracking-[-0.03em]">Start from a title you loved, or a strength you want.</h2>
+    <p class="mb-8 max-w-[52ch] font-serif text-xl italic text-base-content/70">Two ways in: choose a title to get its five closest neighbours from the review-text similarity model, or choose an aspect to see which titles reviewers rate highest on it.</p>
+
+    <div class="grid gap-5 lg:grid-cols-2">
+      <div class="card rounded-2xl border border-base-300 bg-base-100">
+        <div class="card-body p-5 sm:p-6">
+          <h3 class="text-xs font-semibold uppercase tracking-[0.06em] text-base-content/60">If you liked this…</h3>
+          <select v-model="pickTitleId" class="select select-bordered mb-4 mt-1 h-11 w-full rounded-full bg-base-100" aria-label="Pick a title you liked">
+            <option v-for="t in titles" :key="'opt-' + t.id" :value="t.id">{{ t.title }} ({{ t.year }})</option>
+          </select>
+          <p v-if="pickTitle" class="mb-3 text-sm text-base-content/70">
+            <b class="text-base-content">{{ pickTitle.title }}</b> · {{ fmt.kind(pickTitle) }} · {{ fmt.rating(pickTitle.avg_rating) }} rated · {{ clusterLabel(pickTitle.cluster_id) }}
+          </p>
+          <ul class="divide-y divide-base-300">
+            <li v-for="(r, i) in titleRecs" :key="'rec-' + r.title.id" class="flex items-center gap-3 py-2.5">
+              <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-base-200 text-xs font-bold">{{ i + 1 }}</span>
+              <span class="min-w-0 flex-1">
+                <a :href="titleLink(r.title.id)" class="link-hover link font-semibold">{{ r.title.title }}</a>
+                <span class="block truncate text-xs text-base-content/60">{{ r.title.year }} · {{ fmt.kind(r.title) }} · {{ r.same ? clusterLabel(pickTitle.cluster_id) : clusterLabel(r.title.cluster_id) }}</span>
+              </span>
+              <span class="badge badge-outline border-base-300 font-mono text-xs">{{ fmt.score(r.score) }}</span>
+              <a :href="titleLink(r.title.id)" class="btn btn-ghost btn-xs rounded-full" :aria-label="'Open ' + r.title.title">→</a>
+            </li>
+          </ul>
+          <p v-if="!titleRecs.length" class="text-sm text-base-content/60">No similarity neighbours for this title.</p>
+        </div>
+      </div>
+
+      <div class="card rounded-2xl border border-base-300 bg-base-100">
+        <div class="card-body p-5 sm:p-6">
+          <h3 class="text-xs font-semibold uppercase tracking-[0.06em] text-base-content/60">…or chase a strength</h3>
+          <select v-model="pickAspect" class="select select-bordered mb-4 mt-1 h-11 w-full rounded-full bg-base-100" aria-label="Pick an aspect">
+            <option v-for="a in aspectsByMentions" :key="'aopt-' + a.canonical" :value="a.canonical">{{ fmt.aspect(a.canonical) }} — corpus mean {{ fmt.signed(a.sentiment) }} ({{ fmt.num(a.mentions) }} mentions)</option>
+          </select>
+          <p class="mb-3 text-sm text-base-content/70">Titles reviewers rate highest on <b class="text-base-content">{{ fmt.aspect(pickAspect) }}</b>, with at least three mentions.</p>
+          <ul class="divide-y divide-base-300">
+            <li v-for="(r, i) in aspectRecs" :key="'arec-' + r.title.id" class="flex items-center gap-3 py-2.5">
+              <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-base-200 text-xs font-bold">{{ i + 1 }}</span>
+              <span class="min-w-0 flex-1">
+                <a :href="titleLink(r.title.id)" class="link-hover link font-semibold">{{ r.title.title }}</a>
+                <span class="block truncate text-xs text-base-content/60">{{ r.title.year }} · {{ fmt.kind(r.title) }} · {{ r.entry.mentions }} mentions</span>
+              </span>
+              <span class="badge badge-outline border-base-300 font-mono text-xs" :style="{ color: polarityColor(r.entry.sentiment) }">{{ fmt.signed(r.entry.sentiment) }}</span>
+              <a :href="titleLink(r.title.id)" class="btn btn-ghost btn-xs rounded-full" :aria-label="'Open ' + r.title.title">→</a>
+            </li>
+          </ul>
+          <p v-if="!aspectRecs.length" class="text-sm text-base-content/60">No title has enough mentions for this aspect yet.</p>
+          <a href="aspects.html" class="link mt-3 text-sm">Open the aspect explorer →</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <site-footer></site-footer>
+
+  <!-- section dots + floating next control -->
+  <nav id="dots" aria-label="Page sections" class="fixed right-4 top-1/2 z-30 hidden -translate-y-1/2 flex-col items-center gap-1.5 min-[700px]:flex">
+    <button v-for="s in sections" :key="'dot-' + s.id" type="button" class="btn btn-circle btn-xs border-0 bg-transparent p-0"
+            :aria-label="'Go to ' + s.label" :aria-current="activeId === s.id ? 'true' : null" @click="go(s.id)">
+      <span class="block rounded-full" :class="activeId === s.id ? 'h-3 w-3 bg-primary' : 'h-2.5 w-2.5 border-2 border-base-content/40 bg-transparent'"></span>
+    </button>
+  </nav>
+  <button id="next" type="button" class="btn btn-primary btn-sm fixed bottom-5 left-1/2 z-30 -translate-x-1/2 rounded-full shadow-lg" @click="go(nextTarget.id)">{{ nextTarget.label }}</button>
+</div>
+
+<!-- ============================== QUICK-LOOK DIALOG ============================== -->
+<dialog id="dlg" ref="dlg" class="modal" aria-label="Title quick look" @close="onDialogClose">
+  <div v-if="dialogTitle" class="modal-box max-w-md overflow-hidden rounded-2xl border border-base-300 bg-base-100 p-0">
+    <div class="dp flex aspect-video items-end p-4" :style="gradientStyle(dialogTitle.cluster_id)">
+      <h2 id="dt" class="m-0 max-w-none text-3xl font-extrabold leading-[1.02] tracking-[-0.03em]">{{ dialogTitle.title }}</h2>
+    </div>
+    <div class="p-5">
+      <p class="mb-1"><b>{{ dialogTitle.year }}</b> · {{ fmt.kind(dialogTitle) }}</p>
+      <p class="mb-1 text-sm text-base-content/70">Rated {{ fmt.rating(dialogTitle.avg_rating) }} from {{ fmt.num(dialogTitle.review_count) }} review{{ dialogTitle.review_count === 1 ? '' : 's' }} in the corpus.</p>
+      <p class="mb-4 text-sm">Grouped under <b :style="{ color: clusterColor(dialogTitle.cluster_id) }">{{ clusterLabel(dialogTitle.cluster_id).toLowerCase() }}</b>.</p>
+      <a :href="titleLink(dialogTitle.id)" class="btn btn-primary w-full rounded-full">Open full page →</a>
+      <form method="dialog" class="mt-2 text-center">
+        <button class="btn btn-ghost btn-sm rounded-full">Close</button>
+      </form>
+    </div>
+  </div>
+  <form method="dialog" class="modal-backdrop"><button aria-label="Close quick look">close</button></form>
+</dialog>
+
+<script src="https://unpkg.com/vue@3.5.13/dist/vue.global.prod.js"></script>
+<script src="data.js"></script>
+<script src="common.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+<script>
+(function () {
+  'use strict';
+  var DESKTOP_C = [[170, 175], [500, 175], [830, 175], [170, 445], [500, 445], [830, 445]];
+  var MOBILE_C = [[170, 170], [430, 170], [170, 430], [430, 430], [170, 690], [430, 690]];
+  var initial = window.SITE_DATA || {};
+  var initTitles = initial.titles || [];
+  var initAspects = (initial.aspects || []).slice().sort(function (a, b) { return (b.mentions || 0) - (a.mentions || 0); });
+
+  App.boot({
+    data: function () {
+      return {
+        query: '',
+        clusterFilter: -1,
+        selectedId: null,
+        mobile: window.innerWidth < 700,
+        tip: { show: false, x: 0, y: 0, text: '' },
+        activeId: 's0',
+        pickTitleId: initTitles.length ? initTitles[0].id : '',
+        pickAspect: initAspects.length ? initAspects[0].canonical : '',
+        sections: [
+          { id: 's0', label: 'Atlas hero', short: 'Atlas' },
+          { id: 's1', label: 'All titles', short: 'All titles' },
+          { id: 'n1', label: 'What viewers love', short: 'What viewers love' },
+          { id: 'n2', label: 'Who reviews', short: 'Who reviews' },
+          { id: 'n3', label: 'Phrases they keep repeating', short: 'Phrases' },
+          { id: 'n4', label: 'Pick what to watch tonight', short: 'Pick a watch' }
+        ]
+      };
+    },
+    computed: {
+      titles: function () { return this.DATA.titles || []; },
+      dataTitleCount: function () { return this.titles.length; },
+      viewBox: function () { return this.mobile ? '0 0 600 820' : '0 0 1000 600'; },
+      anchors: function () {
+        var C = this.mobile ? MOBILE_C : DESKTOP_C;
+        return this.clusters.slice(0, C.length).map(function (cl, i) {
+          return { id: cl.id, label: cl.label, x: C[i][0], y: C[i][1] - (this.mobile ? 108 : 112) };
+        }, this);
+      },
+      bubbles: function () {
+        var C = this.mobile ? MOBILE_C : DESKTOP_C;
+        var pos = {};
+        this.clusters.forEach(function (cl, i) { pos[cl.id] = C[i % C.length]; });
+        var order = {};
+        ((this.sim && this.sim.coords) || []).forEach(function (c, i) { order[c.id] = i; });
+        var sorted = this.titles.slice().sort(function (a, b) {
+          var oa = order[a.id] === undefined ? 1e9 : order[a.id];
+          var ob = order[b.id] === undefined ? 1e9 : order[b.id];
+          return oa - ob || String(a.id).localeCompare(String(b.id));
+        });
+        var counts = {};
+        var maxReviews = 1;
+        sorted.forEach(function (t) { if ((t.review_count || 0) > maxReviews) maxReviews = t.review_count; });
+        var m = this.mobile;
+        var out = [];
+        sorted.forEach(function (t) {
+          var cid = t.cluster_id;
+          var anchor = pos[cid] || [m ? 300 : 500, m ? 410 : 300];
+          var n = counts[cid] || 0;
+          counts[cid] = n + 1;
+          var ring = (m ? 38 : 33) * Math.sqrt(n + 0.4);
+          var a = n * 2.4 + Number(cid);
+          var r = (m ? 10 : 7.5) + 14 * Math.sqrt((t.review_count || 0) / maxReviews);
+          out.push({
+            id: t.id, title: t.title, cluster_id: cid, count: t.review_count || 0,
+            x: anchor[0] + ring * Math.cos(a), y: anchor[1] + ring * Math.sin(a), r: r,
+            aria: t.title + ', ' + fmt.kind(t) + ', ' + t.year + ', rated ' + fmt.rating(t.avg_rating) + ' from ' + (t.review_count || 0) + ' reviews'
+          });
+        });
+        return out;
+      },
+      hits: function () {
+        var q = this.query.trim().toLowerCase();
+        var cf = this.clusterFilter;
+        var list = this.titles.filter(function (t) {
+          if (cf >= 0 && Number(t.cluster_id) !== Number(cf)) return false;
+          if (q && String(t.title || '').toLowerCase().indexOf(q) === -1) return false;
+          return true;
+        });
+        list.sort(function (a, b) {
+          if (q) {
+            var sa = String(a.title || '').toLowerCase().indexOf(q) === 0 ? 1 : 0;
+            var sb = String(b.title || '').toLowerCase().indexOf(q) === 0 ? 1 : 0;
+            if (sb !== sa) return sb - sa;
+          }
+          return (b.review_count || 0) - (a.review_count || 0) || (b.avg_rating || 0) - (a.avg_rating || 0) || String(a.title).localeCompare(String(b.title));
+        });
+        return list;
+      },
+      bestMatch: function () {
+        if (!this.query.trim()) return null;
+        return this.hits.length ? this.hits[0] : null;
+      },
+      gridHeading: function () {
+        if (this.query.trim() || this.clusterFilter >= 0) {
+          return this.hits.length + ' title' + (this.hits.length === 1 ? '' : 's') + ' match';
+        }
+        return 'All ' + this.titles.length + ' titles';
+      },
+      dialogTitle: function () {
+        return this.selectedId ? (this.titleIndex[this.selectedId] || null) : null;
+      },
+      aspectsSorted: function () {
+        return (this.DATA.aspects || []).slice().sort(function (a, b) { return (a.sentiment || 0) - (b.sentiment || 0); });
+      },
+      aspectsByMentions: function () {
+        return (this.DATA.aspects || []).slice().sort(function (a, b) { return (b.mentions || 0) - (a.mentions || 0); });
+      },
+      topAspect: function () { return this.aspectsByMentions[0] || null; },
+      mostContested: function () {
+        var list = this.aspectsByMentions.filter(function (a) { return (a.mentions || 0) > 0; });
+        list.sort(function (a, b) { return (b.neg || 0) - (a.neg || 0); });
+        return list[0] || null;
+      },
+      themesByWeight: function () {
+        return (this.DATA.themes || []).slice().sort(function (a, b) { return (b.weight || 0) - (a.weight || 0); });
+      },
+      segmentStats: function () {
+        var titles = this.titles;
+        var totalReviews = titles.reduce(function (s, t) { return s + (t.review_count || 0); }, 0) || 1;
+        return (this.DATA.segments || []).map(function (seg, i) {
+          var share = 0;
+          titles.forEach(function (t) {
+            (t.audience_mix || []).forEach(function (m) {
+              if (m.segment_id === seg.id) share += (m.share || 0) * (t.review_count || 0);
+            });
+          });
+          return {
+            id: seg.id, label: seg.label, description: seg.description, size: seg.size,
+            top_terms: seg.top_terms || [], colorIndex: i, reviewShare: share / totalReviews
+          };
+        });
+      },
+      langStats: function () {
+        var langs = (this.corpus && this.corpus.languages) || {};
+        var total = Object.keys(langs).reduce(function (s, k) { return s + (Number(langs[k]) || 0); }, 0) || 1;
+        return ['en', 'ur-roman', 'mixed', 'ur-arabic'].map(function (k) {
+          var c = Number(langs[k]) || 0;
+          return { key: k, label: fmt.lang(k), count: c, pct: c / total * 100 };
+        });
+      },
+      phraseCloud: function () {
+        var map = {};
+        this.titles.forEach(function (t) {
+          var w = 1 + Math.log(1 + (t.review_count || 0));
+          (t.phrases || []).forEach(function (p) {
+            if (!p || !p.term) return;
+            var e = map[p.term] || (map[p.term] = { term: p.term, weight: 0, polSum: 0, n: 0 });
+            e.weight += w;
+            e.polSum += (Number(p.polarity) || 0) * w;
+            e.n += 1;
+          });
+        });
+        var list = Object.keys(map).map(function (k) {
+          var e = map[k];
+          return { term: e.term, weight: e.weight, polarity: e.weight ? e.polSum / e.weight : 0, n: e.n };
+        });
+        list.sort(function (a, b) { return b.weight - a.weight || Math.abs(b.polarity) - Math.abs(a.polarity) || a.term.localeCompare(b.term); });
+        return list.slice(0, 42);
+      },
+      cloudMax: function () {
+        return this.phraseCloud.reduce(function (m, p) { return Math.max(m, p.weight); }, 0) || 1;
+      },
+      cloudMin: function () {
+        return this.phraseCloud.reduce(function (m, p) { return Math.min(m, p.weight); }, Infinity) === Infinity ? 0 : this.phraseCloud.reduce(function (m, p) { return Math.min(m, p.weight); }, Infinity);
+      },
+      pickTitle: function () { return this.titleIndex[this.pickTitleId] || this.titles[0] || null; },
+      titleRecs: function () {
+        var self = this;
+        var t = this.pickTitle;
+        if (!t) return [];
+        return (t.similar_to || []).map(function (s) {
+          var other = self.titleIndex[s.id];
+          return other ? { title: other, score: s.score, same: other.cluster_id === t.cluster_id } : null;
+        }).filter(Boolean).slice(0, 5);
+      },
+      aspectRecs: function () {
+        var aspect = this.pickAspect;
+        var out = [];
+        this.titles.forEach(function (t) {
+          var entry = (t.aspects || []).filter(function (a) { return a.canonical === aspect; })[0];
+          if (entry && (entry.mentions || 0) >= 3) out.push({ title: t, entry: entry });
+        });
+        out.sort(function (a, b) {
+          return (b.entry.sentiment || 0) - (a.entry.sentiment || 0) ||
+            (b.entry.mentions || 0) - (a.entry.mentions || 0) ||
+            String(a.title.title).localeCompare(String(b.title.title));
+        });
+        return out.slice(0, 5);
+      },
+      nextTarget: function () {
+        var idx = -1;
+        this.sections.forEach(function (s, i) { if (s.id === this.activeId) idx = i; }, this);
+        if (idx < 0) return { id: this.sections[0].id, label: 'Start ↓' };
+        if (idx >= this.sections.length - 1) return { id: this.sections[0].id, label: 'Back to top ↑' };
+        return { id: this.sections[idx + 1].id, label: 'Next: ' + this.sections[idx + 1].short + ' ↓' };
+      }
+    },
+    methods: {
+      setCluster: function (id) {
+        this.clusterFilter = (this.clusterFilter === id && id >= 0) ? -1 : id;
+      },
+      resetFilters: function () {
+        this.query = '';
+        this.clusterFilter = -1;
+      },
+      dimmed: function (b) {
+        if (this.clusterFilter >= 0 && Number(b.cluster_id) !== Number(this.clusterFilter)) return true;
+        var q = this.query.trim().toLowerCase();
+        if (q && String(b.title).toLowerCase().indexOf(q) === -1) return true;
+        return false;
+      },
+      onBubbleMove: function (ev, b) {
+        var el = this.$refs.atlas;
+        if (!el) return;
+        var rect = el.getBoundingClientRect();
+        var x = ev.clientX - rect.left + 14;
+        var y = ev.clientY - rect.top - 10;
+        if (x > rect.width - 190) x = Math.max(4, ev.clientX - rect.left - 190);
+        this.tip = { show: true, x: x, y: y, text: b.title + ' · ' + fmt.rating(b.avg_rating) + ' · ' + b.count + ' reviews' };
+      },
+      onBubbleFocus: function (b) {
+        var el = this.$refs.atlas;
+        if (!el) return;
+        var rect = el.getBoundingClientRect();
+        var W = this.mobile ? 600 : 1000;
+        var H = this.mobile ? 820 : 600;
+        var x = Math.min(Math.max(4, rect.width - 190), Math.max(4, b.x / W * rect.width + 12));
+        var y = Math.max(4, b.y / H * rect.height - 28);
+        this.tip = { show: true, x: x, y: y, text: b.title + ' · ' + fmt.rating(b.avg_rating) + ' · ' + b.count + ' reviews' };
+      },
+      openDialog: function (id) {
+        var self = this;
+        this.tip.show = false;
+        this.selectedId = id;
+        this.$nextTick(function () {
+          var d = self.$refs.dlg;
+          if (d && !d.open) d.showModal();
+        });
+      },
+      openBest: function () {
+        if (this.bestMatch) this.openDialog(this.bestMatch.id);
+      },
+      onDialogClose: function () {
+        this.selectedId = null;
+      },
+      go: function (id) {
+        var el = document.getElementById(id);
+        if (el) el.scrollIntoView({ behavior: (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) ? 'auto' : 'smooth', block: 'start' });
+      },
+      buildCharts: function () {
+        var self = this;
+
+        App.chart('ch-aspects', function () {
+          var c = App.colors();
+          var rows = self.aspectsSorted;
+          return {
+            type: 'bar',
+            data: {
+              labels: rows.map(function (r) { return fmt.aspect(r.canonical); }),
+              datasets: [{
+                label: 'Sentiment',
+                data: rows.map(function (r) { return r.sentiment; }),
+                backgroundColor: rows.map(function (r) { return r.sentiment >= 0 ? App.hexA(c.pos, 0.85) : App.hexA(c.neg, 0.85); }),
+                borderRadius: 4,
+                barThickness: self.mobile ? 13 : 16
+              }]
+            },
+            options: {
+              indexAxis: 'y',
+              plugins: {
+                legend: { display: false },
+                tooltip: Object.assign(App.tooltipStyle(), {
+                  callbacks: {
+                    label: function (ctx) {
+                      var r = rows[ctx.dataIndex];
+                      return ' ' + fmt.signed(r.sentiment) + ' sentiment · ' + fmt.num(r.mentions) + ' mentions';
+                    }
+                  }
+                })
+              },
+              scales: {
+                x: { min: -1, max: 1, grid: { color: c.grid }, ticks: { color: c.muted, stepSize: 0.5, callback: function (v) { return (v > 0 ? '+' : '') + v; } } },
+                y: { grid: { display: false }, ticks: { color: c.text, font: { weight: '600' } } }
+              }
+            }
+          };
+        });
+
+        App.chart('ch-themes', function () {
+          var c = App.colors();
+          var desc = self.themesByWeight;
+          var rows = desc.slice().reverse();
+          return {
+            type: 'bar',
+            data: {
+              labels: rows.map(function (r) { return r.label; }),
+              datasets: [{
+                label: 'Average weight',
+                data: rows.map(function (r) { return Math.round((r.weight || 0) * 1000) / 10; }),
+                backgroundColor: rows.map(function (r) {
+                  var idx = desc.indexOf(r);
+                  return App.hexA(c.clusters[idx % 6], 0.85);
+                }),
+                borderRadius: 4,
+                barThickness: 15
+              }]
+            },
+            options: {
+              indexAxis: 'y',
+              plugins: {
+                legend: { display: false },
+                tooltip: Object.assign(App.tooltipStyle(), {
+                  callbacks: {
+                    label: function (ctx) {
+                      var r = rows[ctx.dataIndex];
+                      return ' ' + ctx.parsed.x.toFixed(1) + '% average weight · ' + (r.title_count || 0) + ' titles';
+                    }
+                  }
+                })
+              },
+              scales: {
+                x: { beginAtZero: true, grid: { color: c.grid }, ticks: { color: c.muted, callback: function (v) { return v + '%'; } } },
+                y: { grid: { display: false }, ticks: { color: c.text, font: { weight: '600' } } }
+              }
+            }
+          };
+        });
+
+        App.chart('ch-segments', function () {
+          var c = App.colors();
+          var rows = self.segmentStats;
+          return {
+            type: 'doughnut',
+            data: {
+              labels: rows.map(function (r) { return r.label; }),
+              datasets: [{
+                data: rows.map(function (r) { return Math.round(r.reviewShare * 1000) / 10; }),
+                backgroundColor: rows.map(function (r) { return c.clusters[r.colorIndex % 5]; }),
+                borderColor: c.panel,
+                borderWidth: 2,
+                hoverOffset: 5
+              }]
+            },
+            options: {
+              cutout: '58%',
+              plugins: {
+                legend: Object.assign({ position: 'bottom' }, App.legendStyle()),
+                tooltip: Object.assign(App.tooltipStyle(), {
+                  callbacks: {
+                    label: function (ctx) { return ' ' + ctx.label + ': ' + ctx.parsed + '% of reviews'; }
+                  }
+                })
+              }
+            }
+          };
+        });
+
+        App.chart('ch-sources', function () {
+          var c = App.colors();
+          var s = (self.corpus && self.corpus.sources) || {};
+          var vals = [Number(s.imdb) || 0, Number(s.letterboxd) || 0];
+          return {
+            type: 'doughnut',
+            data: {
+              labels: ['IMDb', 'Letterboxd'],
+              datasets: [{
+                data: vals,
+                backgroundColor: [c.clusters[1], c.clusters[4]],
+                borderColor: c.panel,
+                borderWidth: 2,
+                hoverOffset: 5
+              }]
+            },
+            options: {
+              cutout: '62%',
+              plugins: {
+                legend: Object.assign({ position: 'bottom' }, App.legendStyle()),
+                tooltip: Object.assign(App.tooltipStyle(), {
+                  callbacks: {
+                    label: function (ctx) {
+                      var total = vals[0] + vals[1] || 1;
+                      return ' ' + ctx.label + ': ' + fmt.num(ctx.parsed) + ' (' + Math.round(ctx.parsed / total * 100) + '%)';
+                    }
+                  }
+                })
+              }
+            }
+          };
+        });
+
+        App.chart('ch-ratings', function () {
+          var c = App.colors();
+          var bins = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+          (self.DATA.reviews || []).forEach(function (r) {
+            var v = Math.floor(Number(r.rating) || 0);
+            bins[Math.min(9, Math.max(0, v))] += 1;
+          });
+          var labels = bins.map(function (_, i) { return i + '–' + (i + 1); });
+          return {
+            type: 'bar',
+            data: {
+              labels: labels,
+              datasets: [{
+                label: 'Reviews',
+                data: bins,
+                backgroundColor: App.hexA(c.pos, 0.82),
+                borderRadius: 4,
+                barPercentage: 0.82,
+                categoryPercentage: 0.86
+              }]
+            },
+            options: {
+              plugins: {
+                legend: { display: false },
+                tooltip: Object.assign(App.tooltipStyle(), {
+                  callbacks: {
+                    title: function (items) { return items.length ? items[0].label + ' rating' : ''; },
+                    label: function (ctx) { return ' ' + fmt.num(ctx.parsed.y) + ' reviews'; }
+                  }
+                })
+              },
+              scales: {
+                x: { grid: { display: false }, ticks: { color: c.muted, maxRotation: 0, autoSkip: true } },
+                y: { beginAtZero: true, grid: { color: c.grid }, ticks: { color: c.muted, precision: 0 } }
+              }
+            }
+          };
+        });
+      }
+    },
+    mounted: function () {
+      var self = this;
+      this._onResize = function () {
+        var m = window.innerWidth < 700;
+        if (m !== self.mobile) self.mobile = m;
+      };
+      window.addEventListener('resize', this._onResize);
+
+      this.$nextTick(function () {
+        self.buildCharts();
+        if ('IntersectionObserver' in window) {
+          self._io = new IntersectionObserver(function (entries) {
+            entries.forEach(function (entry) {
+              if (entry.isIntersecting) self.activeId = entry.target.id;
+            });
+          }, { rootMargin: '-45% 0px -45% 0px', threshold: 0 });
+          self.sections.forEach(function (s) {
+            var el = document.getElementById(s.id);
+            if (el) self._io.observe(el);
+          });
+        }
+      });
+    },
+    beforeUnmount: function () {
+      window.removeEventListener('resize', this._onResize);
+      if (this._io) this._io.disconnect();
+    }
+  });
+})();
+</script>
+</body>
+</html>

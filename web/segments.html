@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Audience segments — Pakistan's Best</title>
+<meta name="description" content="Audience segments deep dive: five kinds of reviewers, how many reviews each contributes, which aspects they rate higher, and the titles they turn to.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;600;800&family=Newsreader:ital@0;1&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/daisyui@4.12.24/dist/full.min.css">
+<script src="https://cdn.tailwindcss.com/3.4.16"></script>
+<script src="theme.js"></script>
+<style>[v-cloak] { display: none !important; }</style>
+</head>
+<body data-page="segments" class="min-h-screen bg-base-200 font-sans text-base-content antialiased">
+<div id="app" v-cloak>
+  <site-nav></site-nav>
+
+  <main class="mx-auto max-w-7xl px-4 pb-10 pt-8 sm:px-6">
+    <header class="mb-6">
+      <p class="mb-2 text-xs font-semibold uppercase tracking-[0.08em] text-base-content/60">Deep dive · Audience segmentation</p>
+      <h1 class="max-w-[18ch] text-[clamp(34px,6vw,68px)] font-extrabold leading-[1.02] tracking-[-0.03em]">Audience segments</h1>
+      <p class="mb-0 mt-3 max-w-[52ch] font-serif text-xl italic text-base-content/70">Reviewers are clustered by what they rate and how they write. These five personas show who carries the conversation, which aspects each group scores higher, and where they spend their attention.</p>
+    </header>
+
+    <div class="stats stats-vertical w-full overflow-hidden rounded-2xl border border-base-300 bg-base-100 sm:stats-horizontal">
+      <div class="stat">
+        <div class="stat-title">Segments</div>
+        <div class="stat-value text-2xl sm:text-3xl">{{ segments.length }}</div>
+        <div class="stat-desc">k = {{ evalK || segments.length }} chosen by silhouette</div>
+      </div>
+      <div class="stat">
+        <div class="stat-title">Silhouette score</div>
+        <div class="stat-value text-2xl sm:text-3xl">{{ fmt.score(silhouette) }}</div>
+        <div class="stat-desc">on reviewer feature vectors</div>
+      </div>
+      <div class="stat">
+        <div class="stat-title">Reviewers</div>
+        <div class="stat-value text-2xl sm:text-3xl">{{ fmt.num(corpus.reviewers) }}</div>
+        <div class="stat-desc">each assigned to one segment</div>
+      </div>
+      <div class="stat">
+        <div class="stat-title">Reviews</div>
+        <div class="stat-value text-2xl sm:text-3xl">{{ fmt.num(corpus.reviews) }}</div>
+        <div class="stat-desc">mean rating {{ fmt.rating2(corpus.avg_rating) }} / 10</div>
+      </div>
+    </div>
+
+    <div class="mt-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+      <article v-for="(seg, i) in segmentStats" :key="'seg-' + seg.id" class="card overflow-hidden rounded-2xl border border-base-300 bg-base-100">
+        <div class="h-1.5 w-full" :style="{ background: paletteColor(i) }"></div>
+        <div class="card-body gap-2 p-5">
+          <div class="flex items-start justify-between gap-2">
+            <h2 class="text-xl font-extrabold leading-tight tracking-[-0.02em]">{{ seg.label }}</h2>
+            <span class="badge border-0 font-semibold text-white" :style="{ background: paletteColor(i) }">{{ fmt.pct1(seg.reviewShare) }}</span>
+          </div>
+          <p class="text-sm leading-snug text-base-content/70">{{ seg.description }}</p>
+          <div class="flex flex-wrap gap-1.5 text-xs">
+            <span class="badge badge-outline border-base-300">{{ fmt.num(seg.size) }} reviewers</span>
+            <span class="badge badge-outline border-base-300">{{ fmt.pct1(seg.reviewerShare) }} of reviewers</span>
+            <span class="badge badge-outline border-base-300">{{ fmt.pct1(seg.reviewShare) }} of reviews</span>
+          </div>
+          <div class="mt-1">
+            <h3 class="mb-1 text-[11px] font-semibold uppercase tracking-[0.06em] text-base-content/60">Words that set them apart</h3>
+            <div class="flex flex-wrap gap-1">
+              <span v-for="term in seg.top_terms" :key="'st-' + seg.id + '-' + term" class="badge badge-ghost badge-sm">{{ term }}</span>
+            </div>
+          </div>
+          <div class="mt-1">
+            <h3 class="mb-1 text-[11px] font-semibold uppercase tracking-[0.06em] text-base-content/60">Titles they turn to</h3>
+            <ul class="space-y-1 text-sm">
+              <li v-for="t in seg.topTitles" :key="'m-' + seg.id + '-' + t.id" class="flex items-center justify-between gap-2">
+                <a :href="titleLink(t.id)" class="link-hover link truncate font-semibold">{{ t.title }}</a>
+                <span class="shrink-0 font-mono text-xs text-base-content/60">{{ fmt.pct1(t.share) }}</span>
+              </li>
+              <li v-if="!seg.topTitles.length" class="text-xs text-base-content/50">No titles yet.</li>
+            </ul>
+          </div>
+        </div>
+      </article>
+    </div>
+
+    <div class="mt-5 grid gap-5 lg:grid-cols-[3fr_2fr]">
+      <section class="card rounded-2xl border border-base-300 bg-base-100">
+        <div class="card-body p-5 sm:p-6">
+          <h2 class="text-xs font-semibold uppercase tracking-[0.06em] text-base-content/60">Aspect preferences by segment</h2>
+          <p class="text-sm text-base-content/70">For each segment, the mean aspect sentiment of the titles its reviewers watch — weighted by how much of each title's audience that segment is. Higher on an axis means that segment rates the aspect more generously.</p>
+          <div class="relative mx-auto mt-2 h-[380px] w-full sm:h-[440px]"><canvas id="ch-seg-radar" role="img" aria-label="Radar chart comparing aspect sentiment preferences across audience segments"></canvas></div>
+        </div>
+      </section>
+
+      <div class="flex flex-col gap-5">
+        <section class="card rounded-2xl border border-base-300 bg-base-100">
+          <div class="card-body p-5 sm:p-6">
+            <h2 class="text-xs font-semibold uppercase tracking-[0.06em] text-base-content/60">Why {{ evalK || segments.length }} segments?</h2>
+            <p class="text-sm text-base-content/70">Silhouette score for each candidate k — the peak picks the number of clusters. Silhouette at k = {{ evalK || segments.length }} is <b class="text-base-content">{{ fmt.score(silhouette) }}</b>.</p>
+            <div class="relative mt-2 h-56"><canvas id="ch-seg-kcurve" role="img" aria-label="Line chart of silhouette score by number of clusters"></canvas></div>
+          </div>
+        </section>
+        <section class="card rounded-2xl border border-base-300 bg-base-100">
+          <div class="card-body p-5">
+            <h2 class="text-xs font-semibold uppercase tracking-[0.06em] text-base-content/60">How to read a segment</h2>
+            <p class="text-sm text-base-content/70">Segments are KMeans clusters of reviewer profiles (mean/spread of ratings, aspect affinity, sentiment). Their names are human-written summaries, not ground truth about real people. A title's <b class="text-base-content">audience mix</b> is the share of its reviews written by each segment.</p>
+            <a href="index.html#n2" class="btn btn-outline btn-sm mt-2 self-start rounded-full">See the corpus-wide mix →</a>
+          </div>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <site-footer></site-footer>
+</div>
+
+<script src="https://unpkg.com/vue@3.5.13/dist/vue.global.prod.js"></script>
+<script src="data.js"></script>
+<script src="common.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+<script>
+(function () {
+  'use strict';
+  App.boot({
+    computed: {
+      segments: function () {
+        return (this.DATA.segments || []).slice().sort(function (a, b) { return (a.id || 0) - (b.id || 0); });
+      },
+      reviewerTotal: function () {
+        if (this.corpus.reviewers !== undefined) return Number(this.corpus.reviewers) || 0;
+        return this.segments.reduce(function (sum, s) { return sum + (Number(s.size) || 0); }, 0);
+      },
+      evalSegments: function () { return (this.DATA.eval && this.DATA.eval.segments) || {}; },
+      silhouette: function () { return this.evalSegments.silhouette; },
+      evalK: function () { return this.evalSegments.k; },
+      kCurve: function () {
+        return (this.evalSegments.k_curve || []).slice().sort(function (a, b) { return (a.k || 0) - (b.k || 0); });
+      },
+      segmentStats: function () {
+        var self = this;
+        var titles = this.DATA.titles || [];
+        var totalReviews = titles.reduce(function (s, t) { return s + (t.review_count || 0); }, 0) || 1;
+        var reviewers = this.reviewerTotal || 1;
+        return this.segments.map(function (seg, i) {
+          var share = 0;
+          var titleShares = [];
+          titles.forEach(function (t) {
+            var s = 0;
+            (t.audience_mix || []).forEach(function (m) { if (m.segment_id === seg.id) s += Number(m.share) || 0; });
+            share += s * (t.review_count || 0);
+            if (s > 0) titleShares.push({ id: t.id, title: t.title, share: s });
+          });
+          titleShares.sort(function (a, b) { return b.share - a.share || String(a.title).localeCompare(String(b.title)); });
+          return {
+            id: seg.id, label: seg.label, description: seg.description,
+            size: seg.size || 0, top_terms: seg.top_terms || [],
+            colorIndex: i, reviewShare: share / totalReviews,
+            reviewerShare: (Number(seg.size) || 0) / reviewers,
+            topTitles: titleShares.slice(0, 5)
+          };
+        });
+      },
+      radarAspects: function () {
+        var counts = {};
+        (this.DATA.titles || []).forEach(function (t) {
+          (t.aspects || []).forEach(function (a) {
+            counts[a.canonical] = (counts[a.canonical] || 0) + (Number(a.mentions) || 0);
+          });
+        });
+        var names = Object.keys(counts);
+        if (!names.length) {
+          return (this.DATA.aspects || []).map(function (a) { return a.canonical; });
+        }
+        names.sort(function (a, b) { return counts[b] - counts[a] || a.localeCompare(b); });
+        return names;
+      },
+      preferenceProfiles: function () {
+        var aspects = this.radarAspects;
+        var titles = this.DATA.titles || [];
+        return this.segments.map(function (seg) {
+          var values = aspects.map(function (canonical) {
+            var num = 0, den = 0;
+            titles.forEach(function (t) {
+              var share = 0;
+              (t.audience_mix || []).forEach(function (m) { if (m.segment_id === seg.id) share += Number(m.share) || 0; });
+              if (share <= 0) return;
+              (t.aspects || []).forEach(function (a) {
+                if (a.canonical === canonical && Number(a.mentions) > 0) {
+                  var w = share * (t.review_count || 1);
+                  num += (Number(a.sentiment) || 0) * w;
+                  den += w;
+                }
+              });
+            });
+            return den ? Number((num / den).toFixed(2)) : 0;
+          });
+          return { label: seg.label, values: values };
+        });
+      }
+    },
+    methods: {
+      drawCharts: function () { this.drawRadar(); this.drawKCurve(); },
+      drawRadar: function () {
+        var self = this;
+        App.chart('ch-seg-radar', function () {
+          var c = App.colors();
+          var labels = self.radarAspects.map(function (a) { return fmt.aspect(a); });
+          return {
+            type: 'radar',
+            data: {
+              labels: labels,
+              datasets: self.preferenceProfiles.map(function (p, i) {
+                var color = c.clusters[i % 5];
+                return {
+                  label: p.label,
+                  data: p.values,
+                  borderColor: color,
+                  backgroundColor: App.hexA(color, 0.12),
+                  pointBackgroundColor: color,
+                  pointBorderColor: color,
+                  pointRadius: 3,
+                  borderWidth: 2
+                };
+              })
+            },
+            options: {
+              plugins: {
+                legend: Object.assign({ position: 'bottom' }, App.legendStyle()),
+                tooltip: Object.assign(App.tooltipStyle(), {
+                  callbacks: {
+                    label: function (ctx) { return ' ' + ctx.dataset.label + ': ' + fmt.signed(ctx.parsed.r) + ' mean sentiment'; }
+                  }
+                })
+              },
+              scales: {
+                r: {
+                  min: -1, max: 1,
+                  ticks: { stepSize: 0.5, backdropColor: 'transparent', color: c.muted, font: { size: 9 } },
+                  grid: { color: c.grid },
+                  angleLines: { color: c.grid },
+                  pointLabels: { color: c.text, font: { size: 11, weight: '600' } }
+                }
+              }
+            }
+          };
+        });
+      },
+      drawKCurve: function () {
+        var self = this;
+        App.chart('ch-seg-kcurve', function () {
+          var c = App.colors();
+          var rows = self.kCurve;
+          var chosen = Number(self.evalK);
+          return {
+            type: 'line',
+            data: {
+              labels: rows.map(function (r) { return 'k = ' + r.k; }),
+              datasets: [{
+                label: 'Silhouette',
+                data: rows.map(function (r) { return r.silhouette; }),
+                borderColor: c.clusters[2],
+                backgroundColor: App.hexA(c.clusters[2], 0.18),
+                fill: true,
+                tension: 0.3,
+                borderWidth: 2,
+                pointRadius: rows.map(function (r) { return Number(r.k) === chosen ? 6 : 3; }),
+                pointBackgroundColor: rows.map(function (r) { return Number(r.k) === chosen ? c.neg : c.clusters[2]; }),
+                pointBorderColor: c.panel,
+                pointBorderWidth: 2
+              }]
+            },
+            options: {
+              plugins: {
+                legend: { display: false },
+                tooltip: Object.assign(App.tooltipStyle(), {
+                  callbacks: {
+                    label: function (ctx) {
+                      var r = rows[ctx.dataIndex];
+                      return ' silhouette ' + fmt.score(r.silhouette) + (Number(r.k) === chosen ? ' (chosen k)' : '');
+                    }
+                  }
+                })
+              },
+              scales: {
+                x: { grid: { display: false }, ticks: { color: c.muted } },
+                y: { beginAtZero: true, grid: { color: c.grid }, ticks: { color: c.muted, stepSize: 0.1 } }
+              }
+            }
+          };
+        });
+      }
+    },
+    mounted: function () {
+      var self = this;
+      this.$nextTick(function () { self.drawCharts(); });
+    }
+  });
+})();
+</script>
+</body>
+</html>

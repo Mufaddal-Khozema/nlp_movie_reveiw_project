@@ -1,0 +1,14 @@
+# Discovery configuration -----------------------------------------------------
+# Paste the two listing / search pages that are already filtered to the
+# Pakistani titles you want in the corpus. Discovery paginates each listing
+# to its last page and follows every title link found on the way.
+#
+# Leave a URL empty until it is supplied: `python -m scraper.run --discover`
+# exits with a clear message telling you which one is missing.
+
+imdb_list_url: ""
+
+letterboxd_list_url: ""
+
+# Optional manual blacklist of IMDb ids to skip during discovery.
+exclude_imdb_ids: []

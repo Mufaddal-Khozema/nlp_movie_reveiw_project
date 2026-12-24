@@ -1,0 +1,81 @@
+# Scraper selector configuration ----------------------------------------------
+# Every DOM selector used by scraper/discover.py, scraper/imdb.py and
+# scraper/letterboxd.py lives here. When a platform changes its markup, this
+# is the only file that needs editing (then re-parse saved HTML snapshots with
+# `--reparse` to rebuild DB rows offline).
+#
+# Selector values are CSS selector strings (a comma-separated list is valid
+# CSS and means "first match wins" for our BeautifulSoup/Playwright helpers).
+# Optional keys may be left as "" when a platform does not expose that field.
+
+imdb:
+  base_url: "https://www.imdb.com"
+
+  listing:
+    # Title links on the listing/search page (href contains /title/tt...)
+    title_link: 'a.ipc-title-link-wrapper[href*="/title/tt"], a[href*="/title/tt"]'
+    # Optional title label near the link (title pages are enriched separately)
+    title_text: 'h3.ipc-title__text, .ipc-title__text, h3'
+    # "Next" pagination control on listing pages
+    next_page: 'a.next-page, a[aria-label="Next"], a.pagination-next'
+    # Cards wrapping each result (used to scope title links per card)
+    result_card: 'li.ipc-metadata-list-summary-item, div.lister-item'
+
+  title_page:
+    title: 'h1[data-testid="hero-title-block__title"], h1'
+    original_title: 'div[data-testid="hero-title-block__original-title"]'
+    year: 'a[href*="releaseinfo"], span[data-testid="hero-title-block__metadata"] a:first-child'
+    type_hint: 'div[data-testid="hero-title-block__metadata"] li:first-child'
+    rating: 'div[data-testid="hero-rating-bar__aggregate-rating__score"] span:first-child'
+    votes: 'div[data-testid="hero-rating-bar__aggregate-rating__score"] + div'
+    poster: 'div[data-testid="hero-media__poster"] img, img.ipc-image'
+    synopsis: 'span[data-testid="plot-xl"], span[data-testid="plot-l"], div[data-testid="plot"]'
+    metadata_list: 'li[data-testid="title-details-infos"] li, ul.ipc-metadata-list li'
+    review_total: 'div[data-testid="reviews-header"] span, a[href*="/reviews/"]'
+
+  reviews:
+    # Each review card (new IMDb markup + legacy fallback)
+    card: 'article[data-testid="review-card"], div.lister-item'
+    author: 'a[data-testid="review-author"], span.display-name-link a'
+    author_id: 'a[data-testid="review-author"]'
+    rating: 'span[data-testid="review-rating"], div.ipl-rating-star__rating'
+    date: 'span[data-testid="review-date"], span.review-date'
+    summary: 'a[data-testid="review-summary"], h3'
+    body: 'div[data-testid="review-overflow"], div.text.show-more__control'
+    helpful: 'span[data-testid="review-helpful-count"], div.actions.text-muted'
+    review_link: 'a[data-testid="review-permalink"], a[href*="/review/"]'
+    # "Load more" on /title/tt.../reviews/
+    load_more: 'button[data-testid="load-more-button"], div.load-more-times > button'
+    next_page: 'a.next-page'
+    total: 'div.header span, div.ipl-header'
+
+letterboxd:
+  base_url: "https://letterboxd.com"
+
+  listing:
+    title_link: 'a[href*="/film/"]'
+    result_card: 'li.poster-container, div.film-poster, li.griditem'
+    next_page: 'a.next, a[rel="next"]'
+
+  film_page:
+    title: 'h1.headline-1, h1[class*="headline"]'
+    original_title: 'h2.originalname'
+    year: 'small.number a, div.releaseyear a, span.releaseyear'
+    rating: 'meta[itemprop="ratingValue"]'
+    poster: 'div.film-poster img, img.image-2, img[src*="poster"]'
+    synopsis: 'div.truncate p, div#film-page-wrapper p'
+    genres: 'div#tab-genres a, a[href*="/films/genre/"]'
+    review_total: 'a[href*="/reviews/"]'
+
+  reviews:
+    card: 'li.article, article.review, div.review'
+    author: 'strong.name a, a.name, span.name'
+    display_name: 'strong.name, span.name'
+    rating: 'span.rating, span[class*="rating"]'
+    date: 'span._review-date, time, span.date'
+    summary: 'h2, strong.title'
+    body: 'div.body-text, div.review-body, div.body'
+    likes: 'p.like-count, span.like-count, p[class*="like"]'
+    review_link: 'a.context, a[href*="/film/"]'
+    next_page: 'a.next, a[rel="next"]'
+    total: 'div.pagination'

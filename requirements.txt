@@ -1,0 +1,16 @@
+playwright
+playwright-stealth
+curl_cffi
+beautifulsoup4
+lxml
+pandas
+pyarrow
+scikit-learn
+spacy
+nltk
+vaderSentiment
+sentence-transformers
+numpy
+scipy
+pyyaml
+tqdm

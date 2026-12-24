@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Title — Pakistan's Best</title>
+<meta name="description" content="A full page for one Pakistani film or TV drama: what viewers say about each aspect, who watches it, its rating distribution, recurring phrases, themes and look-alike titles.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;600;800&family=Newsreader:ital@0;1&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/daisyui@4.12.24/dist/full.min.css">
+<script src="https://cdn.tailwindcss.com/3.4.16"></script>
+<script src="theme.js"></script>
+<style>[v-cloak] { display: none !important; }</style>
+</head>
+<body data-page="title" class="min-h-screen bg-base-200 font-sans text-base-content antialiased">
+<div id="app" v-cloak>
+  <site-nav></site-nav>
+
+  <main v-if="item" class="mx-auto max-w-7xl px-4 pb-10 pt-6 sm:px-6 lg:pt-8">
+    <a href="index.html" class="btn btn-outline btn-sm rounded-full">← Back to the map</a>
+
+    <header class="mt-5">
+      <h1 id="ttl" class="max-w-[22ch] text-[clamp(34px,6vw,68px)] font-extrabold leading-[1.02] tracking-[-0.03em]">{{ item.title }}</h1>
+      <p class="mb-4 mt-3 max-w-[52ch] font-serif text-xl italic text-base-content/70">
+        {{ item.year }}, {{ fmt.kind(item) }}, rated {{ fmt.rating(item.avg_rating) }} from {{ fmt.num(item.review_count) }} review{{ item.review_count === 1 ? '' : 's' }}.
+        Grouped under <b class="not-italic" :style="{ color: clusterColor(item.cluster_id) }">{{ clusterLabel(item.cluster_id).toLowerCase() }}</b>.
+      </p>
+      <div class="flex flex-wrap gap-2">
+        <span class="badge badge-outline border-base-300">{{ fmt.kind(item) }}</span>
+        <span class="badge badge-outline border-base-300">{{ item.year }}</span>
+        <span class="badge badge-outline border-base-300">Corpus mean {{ fmt.rating2(item.avg_rating) }} / 10</span>
+        <span class="badge badge-outline border-base-300">IMDb {{ fmt.rating(item.imdb_rating) }}</span>
+        <span class="badge badge-outline border-base-300">Letterboxd {{ fmt.rating(item.letterboxd_rating) }}</span>
+        <span class="badge border-0 font-semibold text-white" :style="{ background: clusterColor(item.cluster_id) }">{{ clusterLabel(item.cluster_id) }}</span>
+      </div>
+    </header>
+
+    <div class="mt-8 grid gap-5 md:grid-cols-2">
+
+      <!-- What viewers say -->
+      <section class="card rounded-2xl border border-base-300 bg-base-100">
+        <div class="card-body p-5 sm:p-6">
+          <h2 class="text-xs font-semibold uppercase tracking-[0.06em] text-base-content/60">What viewers say</h2>
+          <p class="text-sm text-base-content/70">Aspect sentiment from −1 (damning) to +1 (rapturous), averaged over every mention on this title.</p>
+          <div class="relative mt-2 h-80"><canvas id="ch-title-aspects" role="img" :aria-label="'Diverging bar chart of aspect sentiment for ' + item.title"></canvas></div>
+          <p class="mt-2 text-xs text-base-content/60">Positive mentions are teal, negative ones pink. Hover a bar for the mention breakdown.</p>
+        </div>
+      </section>
+
+      <!-- Who watches it -->
+      <section class="card rounded-2xl border border-base-300 bg-base-100">
+        <div class="card-body p-5 sm:p-6">
+          <h2 class="text-xs font-semibold uppercase tracking-[0.06em] text-base-content/60">Who watches it</h2>
+          <p class="text-sm text-base-content/70">Share of this title's reviews written by each audience segment.</p>
+          <div class="mt-2 grid items-center gap-4 sm:grid-cols-[minmax(0,220px)_1fr]">
+            <div class="relative mx-auto h-56 w-full max-w-[240px]"><canvas id="ch-title-audience" role="img" :aria-label="'Doughnut chart of audience segment mix for ' + item.title"></canvas></div>
+            <ul class="space-y-2 text-sm">
+              <li v-for="m in audience" :key="'am-' + m.segment_id" class="flex items-start gap-2">
+                <span class="mt-1 inline-block h-2.5 w-2.5 shrink-0 rounded-full" :style="{ background: segmentColor(m.segment_id) }"></span>
+                <span class="min-w-0 flex-1">
+                  <a href="segments.html" class="link-hover font-semibold">{{ segmentLabel(m.segment_id) }}</a>
+                  <span class="ml-1 text-base-content/60">{{ fmt.pct1(m.share) }}</span>
+                </span>
+              </li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- Rating distribution -->
+      <section class="card rounded-2xl border border-base-300 bg-base-100">
+        <div class="card-body p-5 sm:p-6">
+          <h2 class="text-xs font-semibold uppercase tracking-[0.06em] text-base-content/60">Rating distribution</h2>
+          <p class="text-sm text-base-content/70">How the {{ fmt.num(item.review_count) }} corpus reviews for this title spread across the 10-point scale. Mean {{ fmt.rating2(item.avg_rating) }}.</p>
+          <div class="relative mt-2 h-64"><canvas id="ch-title-ratings" role="img" :aria-label="'Histogram of ratings for ' + item.title"></canvas></div>
+        </div>
+      </section>
+
+      <!-- Themes it is about -->
+      <section class="card rounded-2xl border border-base-300 bg-base-100">
+        <div class="card-body p-5 sm:p-6">
+          <h2 class="text-xs font-semibold uppercase tracking-[0.06em] text-base-content/60">Themes it is about</h2>
+          <p class="text-sm text-base-content/70">Topic weight from the NMF theme model: how much of this title's review text is about each theme.</p>
+          <div class="relative mt-2 h-64"><canvas id="ch-title-themes" role="img" :aria-label="'Bar chart of theme weights for ' + item.title"></canvas></div>
+          <p class="mt-2 text-xs text-base-content/60"><a href="themes.html" class="link">See every title by theme →</a></p>
+        </div>
+      </section>
+
+      <!-- Phrases -->
+      <section class="card rounded-2xl border border-base-300 bg-base-100">
+        <div class="card-body p-5 sm:p-6">
+          <h2 class="text-xs font-semibold uppercase tracking-[0.06em] text-base-content/60">Phrases that keep coming up</h2>
+          <p class="mb-3 text-sm text-base-content/70">Opinion phrases that recur in this title's reviews. Colour marks polarity.</p>
+          <div class="flex flex-wrap gap-2">
+            <span v-for="p in item.phrases" :key="'ph-' + p.term" class="badge badge-outline border-current px-3 py-3.5 text-sm" :style="{ color: polarityColor(p.polarity) }" :title="'polarity ' + fmt.signed(p.polarity)">{{ p.term }}</span>
+          </div>
+          <p v-if="!item.phrases || !item.phrases.length" class="text-sm text-base-content/60">No recurring phrases yet for this title.</p>
+
+          <h2 class="mt-6 text-xs font-semibold uppercase tracking-[0.06em] text-base-content/60">Praise and pain, in pairs</h2>
+          <p class="mb-3 text-sm text-base-content/70">Aspect ← opinion word, with a confidence score (20–100) and how often it appears.</p>
+          <div class="flex flex-wrap gap-2">
+            <span v-for="p in item.opinion_pairs" :key="'op-' + p.aspect + '-' + p.opinion" class="badge badge-outline border-current px-3 py-3.5 text-sm" :style="{ color: polarityColor(p.polarity) }" :title="fmt.signed(p.polarity) + ' polarity · ' + p.count + ' mentions'">
+              {{ fmt.aspect(p.aspect).toLowerCase() }} ← {{ p.opinion }} · {{ pairScore(p.polarity) }}
+            </span>
+          </div>
+          <p v-if="!item.opinion_pairs || !item.opinion_pairs.length" class="text-sm text-base-content/60">No opinion pairs extracted yet.</p>
+        </div>
+      </section>
+
+      <!-- If you liked this -->
+      <section class="card rounded-2xl border border-base-300 bg-base-100">
+        <div class="card-body p-5 sm:p-6">
+          <h2 class="text-xs font-semibold uppercase tracking-[0.06em] text-base-content/60">If you liked this</h2>
+          <p class="mb-2 text-sm text-base-content/70">The five nearest neighbours by review-text similarity — not just the same cluster.</p>
+          <ol class="divide-y divide-base-300">
+            <li v-for="(s, i) in similar" :key="'sim-' + s.title.id" class="flex items-center gap-3 py-2.5">
+              <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-base-200 text-xs font-bold">{{ i + 1 }}</span>
+              <span class="inline-block h-2.5 w-2.5 shrink-0 rounded-full" :style="{ background: clusterColor(s.title.cluster_id) }"></span>
+              <span class="min-w-0 flex-1">
+                <a :href="titleLink(s.title.id)" class="link-hover link font-semibold">{{ s.title.title }}</a>
+                <span class="block truncate text-xs text-base-content/60">{{ s.title.year }} · {{ fmt.kind(s.title) }} · {{ clusterLabel(s.title.cluster_id) }}</span>
+              </span>
+              <span class="badge badge-outline border-base-300 font-mono text-xs">{{ fmt.score(s.score) }}</span>
+            </li>
+          </ol>
+          <p v-if="!similar.length" class="text-sm text-base-content/60">No similarity neighbours for this title.</p>
+          <p class="mt-3 text-xs text-base-content/60"><a :href="'similarity.html?id=' + encodeURIComponent(item.id)" class="link">Open in the similarity deep dive →</a></p>
+        </div>
+      </section>
+    </div>
+
+    <!-- Quotes -->
+    <section v-if="item.quotes && item.quotes.length" class="mt-10">
+      <h2 class="mb-1 text-[clamp(24px,3vw,34px)] font-extrabold leading-tight tracking-[-0.02em]">What reviewers wrote</h2>
+      <p class="mb-5 max-w-[52ch] font-serif text-lg italic text-base-content/70">Representative reviews from the corpus — the highest-rated ones for this title.</p>
+      <div class="grid gap-5 md:grid-cols-3">
+        <figure v-for="(q, i) in item.quotes" :key="'q-' + i" class="card rounded-2xl border border-base-300 bg-base-100">
+          <div class="card-body p-5">
+            <blockquote class="font-serif text-lg italic leading-relaxed">“{{ q.text }}”</blockquote>
+            <figcaption class="mt-2 text-sm text-base-content/60">— {{ q.author }} · {{ fmt.source(q.source) }} · {{ fmt.rating(q.rating) }}/10</figcaption>
+          </div>
+        </figure>
+      </div>
+    </section>
+
+    <section class="mt-10">
+      <h2 class="mb-3 text-xs font-semibold uppercase tracking-[0.06em] text-base-content/60">Dive deeper</h2>
+      <div class="flex flex-wrap gap-2">
+        <a :href="'reviews.html?title=' + encodeURIComponent(item.id)" class="btn btn-outline btn-sm rounded-full">Reviews for this title →</a>
+        <a :href="'aspects.html?title=' + encodeURIComponent(item.id)" class="btn btn-outline btn-sm rounded-full">Aspect evidence →</a>
+        <a href="opinions.html" class="btn btn-outline btn-sm rounded-full">Opinion mining →</a>
+        <a :href="'similarity.html?id=' + encodeURIComponent(item.id)" class="btn btn-outline btn-sm rounded-full">Similarity →</a>
+        <a href="themes.html" class="btn btn-outline btn-sm rounded-full">Themes →</a>
+      </div>
+    </section>
+  </main>
+
+  <main v-else class="mx-auto max-w-3xl px-4 py-16 sm:px-6">
+    <div role="alert" class="alert border border-warning/50 bg-base-100">
+      <div>
+        <h1 class="text-lg font-bold">Title not found</h1>
+        <p class="mt-1 text-sm opacity-85">No title matches <code class="font-mono">{{ titleId || '(no id given)' }}</code>. Pick a title from the atlas or the grid to open its page.</p>
+      </div>
+    </div>
+    <a href="index.html" class="btn btn-primary mt-5 rounded-full">← Back to the map</a>
+  </main>
+
+  <site-footer></site-footer>
+</div>
+
+<script src="https://unpkg.com/vue@3.5.13/dist/vue.global.prod.js"></script>
+<script src="data.js"></script>
+<script src="common.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+<script>
+(function () {
+  'use strict';
+  var params = new URLSearchParams(window.location.search || '');
+  var initialId = (params.get('id') || '').trim();
+
+  App.boot({
+    data: function () {
+      return { titleId: initialId };
+    },
+    computed: {
+      item: function () { return this.titleIndex[this.titleId] || null; },
+      audience: function () {
+        if (!this.item) return [];
+        return (this.item.audience_mix || []).slice().sort(function (a, b) { return (b.share || 0) - (a.share || 0); });
+      },
+      similar: function () {
+        var self = this;
+        if (!this.item) return [];
+        return (this.item.similar_to || []).map(function (s) {
+          var t = self.titleIndex[s.id];
+          return t ? { title: t, score: s.score } : null;
+        }).filter(Boolean);
+      }
+    },
+    methods: {
+      pairScore: function (p) {
+        return Math.round(20 + Math.abs(Number(p) || 0) * 80);
+      },
+      goSimilarity: function () {
+        window.location.href = 'similarity.html?id=' + encodeURIComponent(this.titleId);
+      },
+      buildCharts: function () {
+        var self = this;
+        var item = this.item;
+        if (!item) return;
+
+        App.chart('ch-title-aspects', function () {
+          var c = App.colors();
+          var rows = (item.aspects || []).slice().sort(function (a, b) { return (a.sentiment || 0) - (b.sentiment || 0); });
+          return {
+            type: 'bar',
+            data: {
+              labels: rows.map(function (r) { return fmt.aspect(r.canonical); }),
+              datasets: [{
+                label: 'Sentiment',
+                data: rows.map(function (r) { return r.sentiment || 0; }),
+                backgroundColor: rows.map(function (r) { return (r.sentiment || 0) >= 0 ? App.hexA(c.pos, 0.85) : App.hexA(c.neg, 0.85); }),
+                borderRadius: 4,
+                barThickness: 14
+              }]
+            },
+            options: {
+              indexAxis: 'y',
+              plugins: {
+                legend: { display: false },
+                tooltip: Object.assign(App.tooltipStyle(), {
+                  callbacks: {
+                    label: function (ctx) {
+                      var r = rows[ctx.dataIndex];
+                      return ' ' + fmt.signed(r.sentiment) + ' · ' + r.pos + ' pos / ' + r.neu + ' neu / ' + r.neg + ' neg (' + r.mentions + ' mentions)';
+                    }
+                  }
+                })
+              },
+              scales: {
+                x: { min: -1, max: 1, grid: { color: c.grid }, ticks: { color: c.muted, stepSize: 0.5, callback: function (v) { return (v > 0 ? '+' : '') + v; } } },
+                y: { grid: { display: false }, ticks: { color: c.text, font: { weight: '600' } } }
+              }
+            }
+          };
+        });
+
+        App.chart('ch-title-audience', function () {
+          var c = App.colors();
+          var rows = self.audience;
+          return {
+            type: 'doughnut',
+            data: {
+              labels: rows.map(function (r) { return self.segmentLabel(r.segment_id); }),
+              datasets: [{
+                data: rows.map(function (r) { return Math.round((r.share || 0) * 1000) / 10; }),
+                backgroundColor: rows.map(function (r) { return self.segmentColor(r.segment_id); }),
+                borderColor: c.panel,
+                borderWidth: 2,
+                hoverOffset: 5
+              }]
+            },
+            options: {
+              cutout: '60%',
+              plugins: {
+                legend: { display: false },
+                tooltip: Object.assign(App.tooltipStyle(), {
+                  callbacks: { label: function (ctx) { return ' ' + ctx.label + ': ' + ctx.parsed + '% of reviews'; } }
+                })
+              }
+            }
+          };
+        });
+
+        App.chart('ch-title-ratings', function () {
+          var c = App.colors();
+          var bins = item.rating_histogram || [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+          var labels = bins.map(function (_, i) { return i + '–' + (i + 1); });
+          var col = self.clusterColor(item.cluster_id);
+          return {
+            type: 'bar',
+            data: {
+              labels: labels,
+              datasets: [{
+                label: 'Reviews',
+                data: bins,
+                backgroundColor: App.hexA(col, 0.82),
+                borderRadius: 4,
+                barPercentage: 0.82,
+                categoryPercentage: 0.86
+              }]
+            },
+            options: {
+              plugins: {
+                legend: { display: false },
+                tooltip: Object.assign(App.tooltipStyle(), {
+                  callbacks: {
+                    title: function (items) { return items.length ? items[0].label + ' rating' : ''; },
+                    label: function (ctx) { return ' ' + fmt.num(ctx.parsed.y) + ' reviews'; }
+                  }
+                })
+              },
+              scales: {
+                x: { grid: { display: false }, ticks: { color: c.muted, maxRotation: 0, autoSkip: true } },
+                y: { beginAtZero: true, grid: { color: c.grid }, ticks: { color: c.muted, precision: 0 } }
+              }
+            }
+          };
+        });
+
+        App.chart('ch-title-themes', function () {
+          var c = App.colors();
+          var rows = (item.themes || []).slice().sort(function (a, b) { return (a.weight || 0) - (b.weight || 0); });
+          var col = self.clusterColor(item.cluster_id);
+          return {
+            type: 'bar',
+            data: {
+              labels: rows.map(function (r) { return r.label; }),
+              datasets: [{
+                label: 'Weight',
+                data: rows.map(function (r) { return Math.round((r.weight || 0) * 1000) / 10; }),
+                backgroundColor: App.hexA(col, 0.82),
+                borderRadius: 4,
+                barThickness: 16
+              }]
+            },
+            options: {
+              indexAxis: 'y',
+              plugins: {
+                legend: { display: false },
+                tooltip: Object.assign(App.tooltipStyle(), {
+                  callbacks: { label: function (ctx) { return ' ' + ctx.parsed.x.toFixed(1) + '% weight'; } }
+                })
+              },
+              scales: {
+                x: { beginAtZero: true, grid: { color: c.grid }, ticks: { color: c.muted, callback: function (v) { return v + '%'; } } },
+                y: { grid: { display: false }, ticks: { color: c.text, font: { weight: '600' } } }
+              }
+            }
+          };
+        });
+      }
+    },
+    mounted: function () {
+      var self = this;
+      document.title = this.item ? (this.item.title + ' — Pakistan\'s Best') : ('Title not found — Pakistan\'s Best');
+      this.$nextTick(function () { self.buildCharts(); });
+    }
+  });
+})();
+</script>
+</body>
+</html>

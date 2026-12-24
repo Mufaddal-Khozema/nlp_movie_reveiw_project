@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Opinion mining — Pakistan's Best</title>
+<meta name="description" content="Opinion mining deep dive: the opinion words reviewers attach to each aspect, how often they appear, their polarity, and example sentences.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;600;800&family=Newsreader:ital@0;1&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/daisyui@4.12.24/dist/full.min.css">
+<script src="https://cdn.tailwindcss.com/3.4.16"></script>
+<script src="theme.js"></script>
+<style>[v-cloak] { display: none !important; }</style>
+</head>
+<body data-page="opinions" class="min-h-screen bg-base-200 font-sans text-base-content antialiased">
+<div id="app" v-cloak>
+  <site-nav></site-nav>
+
+  <main class="mx-auto max-w-7xl px-4 pb-10 pt-8 sm:px-6">
+    <header class="mb-6">
+      <p class="mb-2 text-xs font-semibold uppercase tracking-[0.08em] text-base-content/60">Deep dive · Opinion mining</p>
+      <h1 class="max-w-[18ch] text-[clamp(34px,6vw,68px)] font-extrabold leading-[1.02] tracking-[-0.03em]">Opinion mining</h1>
+      <p class="mb-0 mt-3 max-w-[52ch] font-serif text-xl italic text-base-content/70">Which words do reviewers reach for when they praise or pan an aspect? Pick an aspect to see its opinion vocabulary, how often each word appears, and where it was said.</p>
+    </header>
+
+    <div class="mb-6 flex flex-wrap items-center gap-2" role="group" aria-label="Choose an aspect">
+      <button v-for="a in aspectOptions" :key="'ochip-' + a.canonical" type="button"
+              :class="aspectName === a.canonical ? 'btn btn-sm rounded-full btn-primary' : 'btn btn-sm rounded-full btn-outline border-base-300 bg-base-100'"
+              :aria-pressed="aspectName === a.canonical ? 'true' : 'false'" @click="aspectName = a.canonical">
+        {{ fmt.aspect(a.canonical) }} <span class="ml-1 opacity-60">{{ a.count }}</span>
+      </button>
+    </div>
+
+    <div class="stats stats-vertical w-full overflow-hidden rounded-2xl border border-base-300 bg-base-100 sm:stats-horizontal">
+      <div class="stat">
+        <div class="stat-title">Aspect</div>
+        <div class="stat-value text-2xl sm:text-3xl">{{ fmt.aspect(aspectName) }}</div>
+        <div class="stat-desc">{{ opinionsForAspect.length }} opinion terms extracted</div>
+      </div>
+      <div class="stat">
+        <div class="stat-title">Total mentions</div>
+        <div class="stat-value text-2xl sm:text-3xl">{{ fmt.num(totalOccurrences) }}</div>
+        <div class="stat-desc">across every title in the corpus</div>
+      </div>
+      <div class="stat">
+        <div class="stat-title">Weighted polarity</div>
+        <div class="stat-value text-2xl sm:text-3xl" :style="{ color: polarityColor(weightedPolarity) }">{{ fmt.signed(weightedPolarity) }}</div>
+        <div class="stat-desc">count-weighted mean on −1 … +1</div>
+      </div>
+      <div class="stat">
+        <div class="stat-title">Positive share</div>
+        <div class="stat-value text-2xl sm:text-3xl">{{ split.total ? Math.round(split.pos / split.total * 100) : 0 }}%</div>
+        <div class="stat-desc">{{ fmt.num(split.pos) }} positive · {{ fmt.num(split.neu) }} neutral · {{ fmt.num(split.neg) }} negative</div>
+      </div>
+    </div>
+
+    <div class="mt-5 grid gap-5 lg:grid-cols-[3fr_2fr]">
+      <section class="card rounded-2xl border border-base-300 bg-base-100">
+        <div class="card-body p-5 sm:p-6">
+          <h2 class="text-xs font-semibold uppercase tracking-[0.06em] text-base-content/60">Top opinion terms for {{ fmt.aspect(aspectName).toLowerCase() }}</h2>
+          <p class="text-sm text-base-content/70">Number of mentions for the eight most frequent opinion words. Teal reads positive, pink negative.</p>
+          <div class="relative mt-2 h-72 sm:h-80"><canvas id="ch-opinion-bars" role="img" :aria-label="'Bar chart of the top opinion terms for ' + aspectName"></canvas></div>
+        </div>
+      </section>
+      <section class="card rounded-2xl border border-base-300 bg-base-100">
+        <div class="card-body p-5 sm:p-6">
+          <h2 class="text-xs font-semibold uppercase tracking-[0.06em] text-base-content/60">Polarity of mentions</h2>
+          <p class="text-sm text-base-content/70">How the {{ fmt.num(totalOccurrences) }} mentions of {{ fmt.aspect(aspectName).toLowerCase() }} split by polarity.</p>
+          <div class="relative mx-auto mt-2 h-60 w-full max-w-xs"><canvas id="ch-opinion-split" role="img" :aria-label="'Doughnut chart of polarity split for opinion terms on ' + aspectName"></canvas></div>
+          <ul class="mt-2 grid grid-cols-3 gap-2 text-center text-sm">
+            <li><span class="block font-bold text-success">{{ fmt.num(split.pos) }}</span><span class="text-xs text-base-content/60">Positive</span></li>
+            <li><span class="block font-bold">{{ fmt.num(split.neu) }}</span><span class="text-xs text-base-content/60">Neutral</span></li>
+            <li><span class="block font-bold text-error">{{ fmt.num(split.neg) }}</span><span class="text-xs text-base-content/60">Negative</span></li>
+          </ul>
+        </div>
+      </section>
+    </div>
+
+    <section class="card mt-5 rounded-2xl border border-base-300 bg-base-100">
+      <div class="card-body p-5 sm:p-6">
+        <div class="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h2 class="text-xs font-semibold uppercase tracking-[0.06em] text-base-content/60">Opinion table</h2>
+            <p class="text-sm text-base-content/70">Every opinion word extracted for {{ fmt.aspect(aspectName).toLowerCase() }}, with an example sentence and the titles where it appears.</p>
+          </div>
+          <a :href="'aspects.html?aspect=' + encodeURIComponent(aspectName)" class="btn btn-outline btn-sm rounded-full">Aspect evidence →</a>
+        </div>
+
+        <div class="mt-4 overflow-x-auto rounded-xl border border-base-300">
+          <table class="table table-sm">
+            <thead>
+              <tr><th>Opinion</th><th>Polarity</th><th class="text-right">Count</th><th>Example sentence</th><th>Seen on</th></tr>
+            </thead>
+            <tbody>
+              <tr v-for="o in pageRows" :key="'orow-' + o.opinion">
+                <td class="whitespace-nowrap align-top font-semibold">{{ o.opinion }}</td>
+                <td class="whitespace-nowrap align-top">
+                  <span class="badge badge-sm" :class="polarityClass(o.polarity)">{{ polarityLabel(o.polarity) }}</span>
+                  <span class="ml-1 font-mono text-xs text-base-content/60">{{ fmt.signed(o.polarity) }}</span>
+                </td>
+                <td class="text-right align-top font-mono">{{ fmt.num(o.count) }}</td>
+                <td class="min-w-[260px] align-top" v-html="highlight(o.example, o.opinion)"></td>
+                <td class="align-top">
+                  <div class="flex flex-wrap gap-1">
+                    <a v-for="t in seenOn(o)" :key="'so-' + o.opinion + '-' + t.id" :href="titleLink(t.id)" class="badge badge-outline border-base-300 hover:border-primary">{{ t.title }}</a>
+                    <span v-if="!seenOn(o).length" class="text-xs text-base-content/50">—</span>
+                  </div>
+                </td>
+              </tr>
+              <tr v-if="!pageRows.length"><td colspan="5" class="py-6 text-center text-base-content/60">No opinion terms for this aspect yet.</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="mt-4 flex flex-wrap items-center justify-between gap-3 text-sm">
+          <span class="text-base-content/60">Showing {{ rangeStart }}–{{ rangeEnd }} of {{ opinionsForAspect.length }} opinion terms</span>
+          <div class="join">
+            <button type="button" class="btn btn-sm join-item rounded-l-full" :disabled="safePage <= 1" @click="page = safePage - 1">« Prev</button>
+            <button v-for="(p, i) in pageList(pageCount, safePage)" :key="'opg-' + i" type="button" class="btn btn-sm join-item"
+                    :class="p === safePage ? 'btn-primary' : ''" :disabled="p === '…'" @click="goPage(p)">{{ p }}</button>
+            <button type="button" class="btn btn-sm join-item rounded-r-full" :disabled="safePage >= pageCount" @click="page = safePage + 1">Next »</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <site-footer></site-footer>
+</div>
+
+<script src="https://unpkg.com/vue@3.5.13/dist/vue.global.prod.js"></script>
+<script src="data.js"></script>
+<script src="common.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+<script>
+(function () {
+  'use strict';
+  var params = new URLSearchParams(window.location.search || '');
+  var requestedAspect = (params.get('aspect') || '').trim().toLowerCase();
+
+  App.boot({
+    data: function () {
+      return { aspectName: requestedAspect, page: 1, pageSize: 25 };
+    },
+    computed: {
+      aspectOptions: function () {
+        var counts = {};
+        (this.DATA.opinions || []).forEach(function (o) { counts[o.aspect] = (counts[o.aspect] || 0) + 1; });
+        var names = [];
+        (this.DATA.aspects || []).forEach(function (a) {
+          if (counts[a.canonical] && names.indexOf(a.canonical) === -1) names.push(a.canonical);
+        });
+        Object.keys(counts).forEach(function (n) { if (names.indexOf(n) === -1) names.push(n); });
+        return names.map(function (n) { return { canonical: n, count: counts[n] }; });
+      },
+      aspectNames: function () { return this.aspectOptions.map(function (a) { return a.canonical; }); },
+      opinionsForAspect: function () {
+        var name = this.aspectName;
+        return (this.DATA.opinions || []).filter(function (o) { return o.aspect === name; })
+          .slice()
+          .sort(function (a, b) { return (b.count || 0) - (a.count || 0) || String(a.opinion).localeCompare(String(b.opinion)); });
+      },
+      topPairs: function () { return this.opinionsForAspect.slice(0, 8); },
+      chartRows: function () { return this.topPairs.slice().reverse(); },
+      totalOccurrences: function () {
+        return this.opinionsForAspect.reduce(function (sum, o) { return sum + (Number(o.count) || 0); }, 0);
+      },
+      weightedPolarity: function () {
+        var total = this.totalOccurrences;
+        if (!total) return 0;
+        var sum = this.opinionsForAspect.reduce(function (acc, o) { return acc + (Number(o.polarity) || 0) * (Number(o.count) || 0); }, 0);
+        return sum / total;
+      },
+      split: function () {
+        var out = { pos: 0, neu: 0, neg: 0, total: 0 };
+        var self = this;
+        this.opinionsForAspect.forEach(function (o) {
+          var k = self.polarityKey(o.polarity);
+          var c = Number(o.count) || 0;
+          out[k] += c;
+          out.total += c;
+        });
+        return out;
+      },
+      seenOnMap: function () {
+        var map = {};
+        (this.DATA.titles || []).forEach(function (t) {
+          (t.opinion_pairs || []).forEach(function (p) {
+            var key = p.aspect + '|' + p.opinion;
+            if (!map[key]) map[key] = [];
+            if (map[key].indexOf(t.id) === -1) map[key].push(t.id);
+          });
+        });
+        return map;
+      },
+      pageCount: function () { return Math.max(1, Math.ceil(this.opinionsForAspect.length / this.pageSize)); },
+      safePage: function () { return Math.min(Math.max(1, this.page), this.pageCount); },
+      pageRows: function () { return App.paginate(this.opinionsForAspect, this.safePage, this.pageSize); },
+      rangeStart: function () { return this.opinionsForAspect.length ? (this.safePage - 1) * this.pageSize + 1 : 0; },
+      rangeEnd: function () { return Math.min(this.opinionsForAspect.length, this.safePage * this.pageSize); }
+    },
+    watch: {
+      aspectName: function () {
+        this.page = 1;
+        var self = this;
+        this.$nextTick(function () { self.drawCharts(); });
+      }
+    },
+    methods: {
+      goPage: function (p) { if (p !== '…') this.page = p; },
+      seenOn: function (row) {
+        var ids = this.seenOnMap[row.aspect + '|' + row.opinion] || [];
+        var idx = this.titleIndex;
+        return ids.map(function (id) { return idx[id]; }).filter(Boolean).slice(0, 4);
+      },
+      drawCharts: function () {
+        var self = this;
+        App.chart('ch-opinion-bars', function () {
+          var c = App.colors();
+          var rows = self.chartRows;
+          return {
+            type: 'bar',
+            data: {
+              labels: rows.map(function (r) { return r.opinion; }),
+              datasets: [{
+                label: 'Occurrences',
+                data: rows.map(function (r) { return Number(r.count) || 0; }),
+                backgroundColor: rows.map(function (r) { return App.hexA(self.polarityKey(r.polarity) === 'neg' ? c.neg : c.pos, 0.85); }),
+                borderRadius: 4,
+                barThickness: 18
+              }]
+            },
+            options: {
+              indexAxis: 'y',
+              plugins: {
+                legend: { display: false },
+                tooltip: Object.assign(App.tooltipStyle(), {
+                  callbacks: {
+                    label: function (ctx) {
+                      var r = rows[ctx.dataIndex];
+                      return ' ' + fmt.num(r.count) + ' mentions · polarity ' + fmt.signed(r.polarity);
+                    }
+                  }
+                })
+              },
+              scales: {
+                x: { beginAtZero: true, grid: { color: c.grid }, ticks: { color: c.muted, precision: 0 } },
+                y: { grid: { display: false }, ticks: { color: c.text, font: { weight: '600' } } }
+              }
+            }
+          };
+        });
+        App.chart('ch-opinion-split', function () {
+          var c = App.colors();
+          var s = self.split;
+          return {
+            type: 'doughnut',
+            data: {
+              labels: ['Positive', 'Neutral', 'Negative'],
+              datasets: [{
+                data: [s.pos, s.neu, s.neg],
+                backgroundColor: [c.pos, c.muted, c.neg],
+                borderColor: c.panel,
+                borderWidth: 2,
+                hoverOffset: 5
+              }]
+            },
+            options: {
+              cutout: '62%',
+              plugins: {
+                legend: Object.assign({ position: 'bottom' }, App.legendStyle()),
+                tooltip: Object.assign(App.tooltipStyle(), {
+                  callbacks: {
+                    label: function (ctx) {
+                      var total = s.total || 1;
+                      return ' ' + ctx.label + ': ' + fmt.num(ctx.parsed) + ' (' + Math.round(ctx.parsed / total * 100) + '%)';
+                    }
+                  }
+                })
+              }
+            }
+          };
+        });
+      }
+    },
+    mounted: function () {
+      var self = this;
+      if (this.aspectNames.indexOf(this.aspectName) === -1) this.aspectName = this.aspectNames[0] || '';
+      this.$nextTick(function () { self.drawCharts(); });
+    }
+  });
+})();
+</script>
+</body>
+</html>

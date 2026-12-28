@@ -1,4 +1,4 @@
-/* common.js — classic script shared by all 9 static pages of "Pakistan's Best".
+/* common.js — classic script shared by the static pages of "Pakistan's Best".
  *
  * Exposes window.App:
  *   - boot(options): data guard + registers <site-nav>/<site-footer> + mounts Vue
@@ -19,14 +19,7 @@
   window.App = App;
 
   App.PAGES = [
-    { key: 'index', href: 'index.html', label: 'Atlas' },
-    { key: 'aspects', href: 'aspects.html', label: 'Aspects' },
-    { key: 'opinions', href: 'opinions.html', label: 'Opinions' },
-    { key: 'segments', href: 'segments.html', label: 'Segments' },
-    { key: 'similarity', href: 'similarity.html', label: 'Similarity' },
-    { key: 'themes', href: 'themes.html', label: 'Themes' },
-    { key: 'reviews', href: 'reviews.html', label: 'Reviews' },
-    { key: 'method', href: 'method.html', label: 'Method' }
+    { key: 'index', href: 'index.html', label: 'Atlas' }
   ];
 
   /* ------------------------------------------------------------------ */
@@ -100,7 +93,15 @@
       return t ? String(t) : '—';
     },
     kind: function (t) {
+      if (t && t.is_episode) return 'TV episode';
       return t && t.type === 'show' ? 'TV drama' : 'Film';
+    },
+    episodeCode: function (t) {
+      if (!t) return 'Episode';
+      var s = t.season_number, e = t.episode_number;
+      if (isNum(s) && isNum(e)) return 'S' + Math.round(Number(s)) + 'E' + Math.round(Number(e));
+      if (isNum(e)) return 'E' + Math.round(Number(e));
+      return 'Episode';
     },
     aspect: function (a) {
       if (!a) return '—';
@@ -574,7 +575,12 @@
         return k === 'pos' ? c.pos : k === 'neg' ? c.neg : c.muted;
       },
       cloudStyle: App.cloudStyle,
-      heatStyle: App.heatStyle
+      heatStyle: App.heatStyle,
+      /* Hide a broken poster image so the cluster gradient placeholder behind it shows. */
+      onPosterError: function (ev) {
+        var img = ev && ev.target;
+        if (img) img.style.display = 'none';
+      }
     }
   };
   App.mixin = mixin;
@@ -616,7 +622,7 @@
   var siteNav = {
     name: 'SiteNav',
     data: function () {
-      return { currentTheme: currentTheme(), menuOpen: false };
+      return { currentTheme: currentTheme() };
     },
     computed: {
       pages: function () { return App.PAGES; },
@@ -661,7 +667,7 @@
               'Pakistan\'s Best',
             '</a>',
           '</div>',
-          '<div class="navbar-center hidden flex-1 justify-center lg:flex">',
+          '<div class="navbar-center flex flex-1 justify-center">',
             '<div class="flex flex-wrap items-center justify-center gap-1">',
               '<a v-for="p in pages" :key="p.key" :href="p.href" :class="linkClass(p)" :aria-current="isActive(p) ? \'page\' : null">{{ p.label }}</a>',
             '</div>',
@@ -669,17 +675,6 @@
           '<div class="navbar-end w-auto gap-1.5">',
             '<span v-if="isMock" class="badge badge-warning badge-sm font-semibold" title="Design fixture — mock data, not real reviews">MOCK</span>',
             '<theme-toggle></theme-toggle>',
-            '<div class="dropdown dropdown-end lg:hidden">',
-              '<button type="button" tabindex="0" class="btn btn-outline btn-sm rounded-full" @click="menuOpen = !menuOpen" :aria-expanded="menuOpen ? \'true\' : \'false\'" aria-label="Open analysis menu">',
-                'Explore',
-                '<svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>',
-              '</button>',
-              '<ul v-show="menuOpen" tabindex="0" class="menu dropdown-content z-50 mt-2 w-56 rounded-box border border-base-300 bg-base-100 p-2 shadow-lg">',
-                '<li v-for="p in pages" :key="p.key">',
-                  '<a :href="p.href" @click="menuOpen = false" :class="isActive(p) ? \'active font-semibold\' : \'\'" :aria-current="isActive(p) ? \'page\' : null">{{ p.label }}</a>',
-                '</li>',
-              '</ul>',
-            '</div>',
           '</div>',
         '</nav>',
       '</header>'

@@ -8,6 +8,7 @@ __pycache__/
 data/.browser-profile/
 data/raw/
 data/models/
+data/exports/clean_reviews.jsonl
 *.db-wal
 *.db-shm
 *.db-journal

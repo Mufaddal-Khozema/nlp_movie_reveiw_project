@@ -30,13 +30,18 @@ from typing import Any, Iterable, Iterator, Mapping, Sequence
 from scraper.config import db_path
 
 DEFAULT_DB = db_path()
-SCHEMA_VERSION = "1"
+SCHEMA_VERSION = "4"
 
 TITLE_COLUMNS = (
     "id",
     "title",
     "original_title",
     "type",
+    "imdb_type",
+    "parent_series_id",
+    "parent_series_title",
+    "season_number",
+    "episode_number",
     "release_year",
     "languages",
     "genres",
@@ -108,6 +113,11 @@ CREATE TABLE IF NOT EXISTS titles (
   title             TEXT NOT NULL,
   original_title    TEXT,
   type              TEXT NOT NULL CHECK (type IN ('movie','show')),
+  imdb_type         TEXT,                      -- raw IMDb titleType id: movie, tvSeries, tvEpisode, ...
+  parent_series_id  TEXT,                      -- IMDb id of the parent series when this row is an episode
+  parent_series_title TEXT,                    -- parent series display title
+  season_number     INTEGER,                   -- season number for episodes
+  episode_number    INTEGER,                   -- episode number within the season
   release_year      INTEGER,
   languages         TEXT,                      -- JSON array e.g. ["ur","pa"]
   genres            TEXT,                      -- JSON array
@@ -261,19 +271,22 @@ CREATE TABLE IF NOT EXISTS segments (
 
 CREATE TABLE IF NOT EXISTS themes (
   run_id     INTEGER,
+  model      TEXT NOT NULL DEFAULT 'nmf',
+  title_id   TEXT NOT NULL DEFAULT '',
   theme_id   INTEGER,
   label      TEXT,
   top_terms  TEXT,
   coherence  REAL,
-  PRIMARY KEY (run_id, theme_id)
+  PRIMARY KEY (run_id, model, title_id, theme_id)
 );
 
 CREATE TABLE IF NOT EXISTS title_themes (
   run_id   INTEGER,
+  model    TEXT NOT NULL DEFAULT 'nmf',
   title_id TEXT,
   theme_id INTEGER,
   weight   REAL,
-  PRIMARY KEY (run_id, title_id, theme_id)
+  PRIMARY KEY (run_id, model, title_id, theme_id)
 );
 
 CREATE TABLE IF NOT EXISTS similarity (
@@ -296,7 +309,7 @@ CREATE TABLE IF NOT EXISTS title_coords (
 );
 
 CREATE INDEX IF NOT EXISTS idx_ngrams_title ON ngrams(run_id, title_id, n);
-CREATE INDEX IF NOT EXISTS idx_title_themes_title ON title_themes(run_id, title_id);
+CREATE INDEX IF NOT EXISTS idx_title_themes_title ON title_themes(run_id, model, title_id);
 CREATE INDEX IF NOT EXISTS idx_similarity_a ON similarity(run_id, a, method);
 """
 
@@ -328,12 +341,54 @@ def connect(path: str | os.PathLike[str] | None = None) -> sqlite3.Connection:
     return conn
 
 
+_TITLE_MIGRATION_COLUMNS = {
+    "imdb_type": "TEXT",
+    "parent_series_id": "TEXT",
+    "parent_series_title": "TEXT",
+    "season_number": "INTEGER",
+    "episode_number": "INTEGER",
+}
+
+
+def _migrate_titles(conn: sqlite3.Connection) -> None:
+    """Add episode-differentiator columns to pre-v2 ``titles`` tables."""
+    existing = {
+        str(r[1]) for r in conn.execute("PRAGMA table_info(titles)").fetchall()
+    }
+    if not existing:
+        return
+    for column, decl in _TITLE_MIGRATION_COLUMNS.items():
+        if column not in existing:
+            conn.execute(f"ALTER TABLE titles ADD COLUMN {column} {decl}")
+
+
+def _migrate_themes(conn: sqlite3.Connection) -> None:
+    """Rebuild pre-v4 theme tables, whose keys lacked the per-title scope.
+
+    Theme rows are derived analysis output and are cheap to regenerate; older
+    tables cannot hold per-title NMF / Top2Vec / BERTopic themes because their
+    primary keys lacked ``model`` and/or ``title_id``.
+    """
+    cols = {
+        str(r[1]) for r in conn.execute("PRAGMA table_info(themes)").fetchall()
+    }
+    if cols and "title_id" not in cols:
+        conn.executescript(
+            "DROP INDEX IF EXISTS idx_title_themes_title;"
+            "DROP TABLE IF EXISTS title_themes;"
+            "DROP TABLE IF EXISTS themes;"
+        )
+        conn.executescript(SCHEMA_SQL)
+
+
 def init_db(conn: sqlite3.Connection | None = None) -> None:
-    """Create every table/index if missing. Safe to call repeatedly."""
+    """Create every table/index if missing and apply additive column migrations."""
     owns = conn is None
     if owns:
         conn = connect()
     try:
+        _migrate_titles(conn)
+        _migrate_themes(conn)
         conn.executescript(SCHEMA_SQL)
         conn.execute(
             "INSERT INTO schema_meta(key, value) VALUES('schema_version', ?) "

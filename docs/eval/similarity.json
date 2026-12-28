@@ -1,0 +1,225 @@
+{
+  "method": "tfidf-cosine+mds",
+  "n_titles": 440,
+  "n_clusters": 6,
+  "silhouette": -0.0178,
+  "clusters": {
+    "0": {
+      "label": "Drama \u00b7 Story & Love",
+      "size": 152
+    },
+    "1": {
+      "label": "Drama \u00b7 Story & Love",
+      "size": 178
+    },
+    "2": {
+      "label": "Drama \u00b7 Cinema & Song",
+      "size": 45
+    },
+    "3": {
+      "label": "Drama \u00b7 Zamil & Zaryab",
+      "size": 11
+    },
+    "4": {
+      "label": "Drama \u00b7 Character & Emotional",
+      "size": 50
+    },
+    "5": {
+      "label": "Drama \u00b7 Italy & Khan Sanam",
+      "size": 4
+    }
+  },
+  "sample_neighbors": [
+    {
+      "title": "Cake",
+      "neighbors": [
+        {
+          "title": "Joyland",
+          "score": 0.5493
+        },
+        {
+          "title": "The Glassworker",
+          "score": 0.5144
+        },
+        {
+          "title": "Bol",
+          "score": 0.5131
+        }
+      ]
+    },
+    {
+      "title": "Dopatta",
+      "neighbors": [
+        {
+          "title": "Mujhe Chand Chahiye",
+          "score": 0.1457
+        },
+        {
+          "title": "Coke Studio Pakistan",
+          "score": 0.1405
+        },
+        {
+          "title": "Sargam",
+          "score": 0.1352
+        }
+      ]
+    },
+    {
+      "title": "Jeeva",
+      "neighbors": [
+        {
+          "title": "Mushkil",
+          "score": 0.2761
+        },
+        {
+          "title": "Sargam",
+          "score": 0.2479
+        },
+        {
+          "title": "Majajan",
+          "score": 0.1723
+        }
+      ]
+    },
+    {
+      "title": "Mushkil",
+      "neighbors": [
+        {
+          "title": "Jeeva",
+          "score": 0.2761
+        },
+        {
+          "title": "Yeh Dil Aap Ka Huwa",
+          "score": 0.1905
+        },
+        {
+          "title": "Teefa In Trouble",
+          "score": 0.1871
+        }
+      ]
+    },
+    {
+      "title": "Sar Kata Insan",
+      "neighbors": [
+        {
+          "title": "Zibahkhana",
+          "score": 0.1775
+        },
+        {
+          "title": "The Living Corpse",
+          "score": 0.1622
+        },
+        {
+          "title": "International Gorillay",
+          "score": 0.1427
+        }
+      ]
+    }
+  ],
+  "methods": {
+    "tfidf": {
+      "id": "tfidf",
+      "label": "TF-IDF",
+      "method": "tfidf-cosine+mds",
+      "description": "Sparse term-frequency \u00d7 inverse-document-frequency review profiles, compared by cosine distance.",
+      "silhouette": -0.0178,
+      "clusters": {
+        "0": {
+          "label": "Drama \u00b7 Story & Love",
+          "size": 152
+        },
+        "1": {
+          "label": "Drama \u00b7 Story & Love",
+          "size": 178
+        },
+        "2": {
+          "label": "Drama \u00b7 Cinema & Song",
+          "size": 45
+        },
+        "3": {
+          "label": "Drama \u00b7 Zamil & Zaryab",
+          "size": 11
+        },
+        "4": {
+          "label": "Drama \u00b7 Character & Emotional",
+          "size": 50
+        },
+        "5": {
+          "label": "Drama \u00b7 Italy & Khan Sanam",
+          "size": 4
+        }
+      }
+    },
+    "lsa_svd": {
+      "id": "lsa_svd",
+      "label": "LSA / SVD",
+      "method": "lsa-svd-cosine+mds",
+      "description": "Truncated SVD of the TF-IDF matrix (50 latent semantic components), compared by cosine distance.",
+      "n_components": 50,
+      "explained_variance_ratio": 0.2709,
+      "silhouette": 0.001,
+      "clusters": {
+        "0": {
+          "label": "Drama \u00b7 Episode & Love",
+          "size": 240
+        },
+        "1": {
+          "label": "Drama \u00b7 Song & Cinema",
+          "size": 77
+        },
+        "2": {
+          "label": "Drama \u00b7 Churails & Episode",
+          "size": 8
+        },
+        "3": {
+          "label": "Drama \u00b7 Depth & Emotional",
+          "size": 59
+        },
+        "4": {
+          "label": "Drama \u00b7 Documentary & World",
+          "size": 47
+        },
+        "5": {
+          "label": "Drama \u00b7 Zamil & Zaryab",
+          "size": 9
+        }
+      }
+    },
+    "xlm_roberta": {
+      "id": "xlm_roberta",
+      "label": "XLM-RoBERTa",
+      "method": "xlm-roberta-cosine+mds",
+      "description": "Mean-pooled FacebookAI/xlm-roberta-base embeddings of up to 40 sampled reviews per title, compared by cosine distance.",
+      "model": "FacebookAI/xlm-roberta-base",
+      "max_reviews_per_title": 40,
+      "max_length": 256,
+      "silhouette": 0.1207,
+      "clusters": {
+        "0": {
+          "label": "Drama \u00b7 Episode & Churails",
+          "size": 146
+        },
+        "1": {
+          "label": "Drama \u00b7 Steal & Multiple Time",
+          "size": 20
+        },
+        "2": {
+          "label": "Drama \u00b7 Great & Nice",
+          "size": 108
+        },
+        "3": {
+          "label": "Drama \u00b7 Viewer & Audience",
+          "size": 113
+        },
+        "4": {
+          "label": "Drama \u00b7 Add & Karachi",
+          "size": 42
+        },
+        "5": {
+          "label": "Drama \u00b7 Zamil & Zaryab",
+          "size": 11
+        }
+      }
+    }
+  }
+}

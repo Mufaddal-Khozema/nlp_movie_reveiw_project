@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Title — Pakistan's Best</title>
-<meta name="description" content="A full page for one Pakistani film or TV drama: what viewers say about each aspect, who watches it, its rating distribution, recurring phrases, themes and look-alike titles.">
+<meta name="description" content="A full page for one Pakistani film or TV drama: what viewers say about each aspect, its aspect polarity split, rating distribution, recurring phrases, themes and look-alike titles.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -20,51 +20,79 @@
   <main v-if="item" class="mx-auto max-w-7xl px-4 pb-10 pt-6 sm:px-6 lg:pt-8">
     <a href="index.html" class="btn btn-outline btn-sm rounded-full">← Back to the map</a>
 
-    <header class="mt-5">
-      <h1 id="ttl" class="max-w-[22ch] text-[clamp(34px,6vw,68px)] font-extrabold leading-[1.02] tracking-[-0.03em]">{{ item.title }}</h1>
-      <p class="mb-4 mt-3 max-w-[52ch] font-serif text-xl italic text-base-content/70">
-        {{ item.year }}, {{ fmt.kind(item) }}, rated {{ fmt.rating(item.avg_rating) }} from {{ fmt.num(item.review_count) }} review{{ item.review_count === 1 ? '' : 's' }}.
-        Grouped under <b class="not-italic" :style="{ color: clusterColor(item.cluster_id) }">{{ clusterLabel(item.cluster_id).toLowerCase() }}</b>.
-      </p>
-      <div class="flex flex-wrap gap-2">
-        <span class="badge badge-outline border-base-300">{{ fmt.kind(item) }}</span>
-        <span class="badge badge-outline border-base-300">{{ item.year }}</span>
-        <span class="badge badge-outline border-base-300">Corpus mean {{ fmt.rating2(item.avg_rating) }} / 10</span>
-        <span class="badge badge-outline border-base-300">IMDb {{ fmt.rating(item.imdb_rating) }}</span>
-        <span class="badge badge-outline border-base-300">Letterboxd {{ fmt.rating(item.letterboxd_rating) }}</span>
-        <span class="badge border-0 font-semibold text-white" :style="{ background: clusterColor(item.cluster_id) }">{{ clusterLabel(item.cluster_id) }}</span>
+    <header class="mt-5 flex flex-col gap-6 sm:flex-row sm:items-start">
+      <div class="relative w-40 shrink-0 overflow-hidden rounded-2xl border border-base-300 shadow-sm sm:w-48 lg:w-56" :style="gradientStyle(item.cluster_id)">
+        <div class="aspect-[2/3]">
+          <img v-if="item.poster_url" :src="item.poster_url" :alt="'Poster for ' + item.title"
+               class="h-full w-full object-cover" @error="onPosterError">
+        </div>
+      </div>
+      <div class="min-w-0 flex-1">
+        <h1 id="ttl" class="max-w-[22ch] text-[clamp(34px,6vw,68px)] font-extrabold leading-[1.02] tracking-[-0.03em]">{{ item.title }}</h1>
+        <p v-if="item.is_episode" class="mt-3 text-sm">
+          <span class="badge badge-outline border-base-300 mr-1">{{ fmt.episodeCode(item) }}</span>
+          <template v-if="parentSeries">Episode of <a :href="titleLink(parentSeries.id)" class="link font-semibold">{{ parentSeries.title }}</a></template>
+          <template v-else-if="item.parent_series_title">Episode of <b>{{ item.parent_series_title }}</b></template>
+          <template v-else>TV episode</template>
+        </p>
+        <p class="mb-4 mt-3 max-w-[52ch] font-serif text-xl italic text-base-content/70">
+          {{ item.year }}, {{ fmt.kind(item) }}, rated {{ fmt.rating(item.avg_rating) }} from {{ fmt.num(item.review_count) }} review{{ item.review_count === 1 ? '' : 's' }}.
+          Grouped under <b class="not-italic" :style="{ color: clusterColor(item.cluster_id) }">{{ clusterLabel(item.cluster_id).toLowerCase() }}</b>.
+        </p>
+        <div class="flex flex-wrap gap-2">
+          <span class="badge badge-outline border-base-300">{{ fmt.kind(item) }}</span>
+          <span class="badge badge-outline border-base-300">{{ item.year }}</span>
+          <span class="badge badge-outline border-base-300">Corpus mean {{ fmt.rating2(item.avg_rating) }} / 10</span>
+          <span class="badge badge-outline border-base-300">IMDb {{ fmt.rating(item.imdb_rating) }}</span>
+          <span class="badge badge-outline border-base-300">Letterboxd {{ fmt.rating(item.letterboxd_rating) }}</span>
+          <span class="badge border-0 font-semibold text-white" :style="{ background: clusterColor(item.cluster_id) }">{{ clusterLabel(item.cluster_id) }}</span>
+        </div>
       </div>
     </header>
 
-    <div class="mt-8 grid gap-5 md:grid-cols-2">
+    <div class="mt-8 grid grid-cols-1 gap-5 md:grid-cols-2">
 
       <!-- What viewers say -->
       <section class="card rounded-2xl border border-base-300 bg-base-100">
         <div class="card-body p-5 sm:p-6">
           <h2 class="text-xs font-semibold uppercase tracking-[0.06em] text-base-content/60">What viewers say</h2>
           <p class="text-sm text-base-content/70">Aspect sentiment from −1 (damning) to +1 (rapturous), averaged over every mention on this title.</p>
-          <div class="relative mt-2 h-80"><canvas id="ch-title-aspects" role="img" :aria-label="'Diverging bar chart of aspect sentiment for ' + item.title"></canvas></div>
+          <!-- Aspect sentiment model tabs: VADER + LogR (default), XLM-RoBERTa -->
+          <div id="aspects-model" class="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1.5 border-t border-base-300 pt-3">
+            <span id="aspects-model-label" class="text-xs font-semibold uppercase tracking-wide text-base-content/60">Sentiment model</span>
+            <div class="flex items-center gap-1.5 overflow-x-auto pb-0.5 sm:pb-0" role="tablist" aria-labelledby="aspects-model-label">
+              <button v-for="m in aspectModels" :key="'am-' + m.id" type="button" role="tab"
+                      class="btn btn-sm shrink-0 rounded-full"
+                      :class="activeAspectModelId === m.id ? 'btn-primary' : 'btn-outline border-base-300 bg-base-100'"
+                      :aria-selected="activeAspectModelId === m.id ? 'true' : 'false'"
+                      :title="m.description || m.label"
+                      @click="setAspectModel(m.id)"
+                      @keydown.left.prevent="cycleAspectModel(-1)"
+                      @keydown.right.prevent="cycleAspectModel(1)">{{ m.label }}</button>
+            </div>
+            <span v-if="activeAspectModelMeta.description" class="min-w-0 basis-full text-xs text-base-content/60 sm:ml-auto sm:basis-auto sm:max-w-[55%] sm:truncate"
+                  :title="activeAspectModelMeta.description">{{ activeAspectModelMeta.description }}</span>
+          </div>
+          <div class="relative mt-2" :style="{ height: aspectChartHeight + 'px' }"><canvas id="ch-title-aspects" role="img" :aria-label="'Diverging bar chart of aspect sentiment (' + activeAspectModelMeta.label + ') for ' + item.title"></canvas></div>
           <p class="mt-2 text-xs text-base-content/60">Positive mentions are teal, negative ones pink. Hover a bar for the mention breakdown.</p>
         </div>
       </section>
 
-      <!-- Who watches it -->
+      <!-- Aspect polarity -->
       <section class="card rounded-2xl border border-base-300 bg-base-100">
         <div class="card-body p-5 sm:p-6">
-          <h2 class="text-xs font-semibold uppercase tracking-[0.06em] text-base-content/60">Who watches it</h2>
-          <p class="text-sm text-base-content/70">Share of this title's reviews written by each audience segment.</p>
-          <div class="mt-2 grid items-center gap-4 sm:grid-cols-[minmax(0,220px)_1fr]">
-            <div class="relative mx-auto h-56 w-full max-w-[240px]"><canvas id="ch-title-audience" role="img" :aria-label="'Doughnut chart of audience segment mix for ' + item.title"></canvas></div>
-            <ul class="space-y-2 text-sm">
-              <li v-for="m in audience" :key="'am-' + m.segment_id" class="flex items-start gap-2">
-                <span class="mt-1 inline-block h-2.5 w-2.5 shrink-0 rounded-full" :style="{ background: segmentColor(m.segment_id) }"></span>
-                <span class="min-w-0 flex-1">
-                  <a href="segments.html" class="link-hover font-semibold">{{ segmentLabel(m.segment_id) }}</a>
-                  <span class="ml-1 text-base-content/60">{{ fmt.pct1(m.share) }}</span>
-                </span>
-              </li>
-            </ul>
+          <h2 class="text-xs font-semibold uppercase tracking-[0.06em] text-base-content/60">Aspect polarity</h2>
+          <p class="text-sm text-base-content/70">How each aspect's mentions split between positive, neutral and negative language under {{ activeAspectModelMeta.label }}. Bars total 100% of mentions per aspect.</p>
+          <div class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-base-content/70">
+            <span class="inline-flex items-center gap-1.5"><span class="inline-block h-2.5 w-2.5 rounded-sm" :style="{ background: polarityColor(1) }"></span>Positive</span>
+            <span class="inline-flex items-center gap-1.5"><span class="inline-block h-2.5 w-2.5 rounded-sm opacity-50" :style="{ background: polarityColor(0) }"></span>Neutral</span>
+            <span class="inline-flex items-center gap-1.5"><span class="inline-block h-2.5 w-2.5 rounded-sm" :style="{ background: polarityColor(-1) }"></span>Negative</span>
           </div>
+          <div v-if="polarityRows.length" class="relative mt-2" :style="{ height: aspectChartHeight + 'px' }">
+            <canvas id="ch-title-polarity" role="img" :aria-label="'Diverging stacked bar chart of positive, neutral and negative mention shares per aspect for ' + item.title"></canvas>
+          </div>
+          <p v-else class="mt-4 text-sm text-base-content/60">No aspect polarity data for this title yet.</p>
+          <p class="mt-2 text-xs text-base-content/60">Negative mentions extend left, positive right, with neutral centred on zero. Hover a bar for the full polarity breakdown.</p>
         </div>
       </section>
 
@@ -81,9 +109,28 @@
       <section class="card rounded-2xl border border-base-300 bg-base-100">
         <div class="card-body p-5 sm:p-6">
           <h2 class="text-xs font-semibold uppercase tracking-[0.06em] text-base-content/60">Themes it is about</h2>
-          <p class="text-sm text-base-content/70">Topic weight from the NMF theme model: how much of this title's review text is about each theme.</p>
-          <div class="relative mt-2 h-64"><canvas id="ch-title-themes" role="img" :aria-label="'Bar chart of theme weights for ' + item.title"></canvas></div>
-          <p class="mt-2 text-xs text-base-content/60"><a href="themes.html" class="link">See every title by theme →</a></p>
+          <p class="text-sm text-base-content/70">Topic weight from the {{ activeThemeModelMeta.label }} theme model: each model is fit separately to this title's own reviews, showing how much of the title's review text is about each local theme.</p>
+          <!-- Theme model tabs: NMF (default), Top2Vec, XLM-RoBERTa (BERTopic) -->
+          <div id="themes-model" class="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1.5 border-t border-base-300 pt-3">
+            <span id="themes-model-label" class="text-xs font-semibold uppercase tracking-wide text-base-content/60">Theme model</span>
+            <div class="flex items-center gap-1.5 overflow-x-auto pb-0.5 sm:pb-0" role="tablist" aria-labelledby="themes-model-label">
+              <button v-for="m in themeModels" :key="'tm-' + m.id" type="button" role="tab"
+                      class="btn btn-sm shrink-0 rounded-full"
+                      :class="activeThemeModelId === m.id ? 'btn-primary' : 'btn-outline border-base-300 bg-base-100'"
+                      :aria-selected="activeThemeModelId === m.id ? 'true' : 'false'"
+                      :title="m.description || m.label"
+                      @click="setThemeModel(m.id)"
+                      @keydown.left.prevent="cycleThemeModel(-1)"
+                      @keydown.right.prevent="cycleThemeModel(1)">{{ m.label }}</button>
+            </div>
+            <span v-if="activeThemeModelMeta.description" class="min-w-0 basis-full text-xs text-base-content/60 sm:ml-auto sm:basis-auto sm:max-w-[55%] sm:truncate"
+                  :title="activeThemeModelMeta.description">{{ activeThemeModelMeta.description }}</span>
+          </div>
+          <div v-if="activeThemeRows && activeThemeRows.length" class="relative mt-2 h-64"><canvas id="ch-title-themes" role="img" :aria-label="'Bar chart of theme weights (' + activeThemeModelMeta.label + ') for ' + item.title"></canvas></div>
+          <div v-else class="mt-3 rounded-xl border border-dashed border-base-300 bg-base-200/40 p-5 text-sm text-base-content/70">
+            <p class="font-semibold text-base-content">Not enough reviews for theme modeling</p>
+            <p class="mt-1">Per-title theme models need at least {{ themeMinReviews }} reviews for this title. This title has {{ fmt.num(item.review_count) }} review{{ item.review_count === 1 ? '' : 's' }}.</p>
+          </div>
         </div>
       </section>
 
@@ -125,16 +172,28 @@
             </li>
           </ol>
           <p v-if="!similar.length" class="text-sm text-base-content/60">No similarity neighbours for this title.</p>
-          <p class="mt-3 text-xs text-base-content/60"><a :href="'similarity.html?id=' + encodeURIComponent(item.id)" class="link">Open in the similarity deep dive →</a></p>
         </div>
       </section>
     </div>
+
+    <!-- Episodes (nested under their parent TV show) -->
+    <section v-if="episodes.length" class="mt-10">
+      <h2 class="mb-1 text-[clamp(24px,3vw,34px)] font-extrabold leading-tight tracking-[-0.02em]">Episodes</h2>
+      <p class="mb-5 max-w-[52ch] font-serif text-lg italic text-base-content/70">Episodes of {{ item.title }} reviewed in the corpus — grouped inside the show instead of listed as standalone titles.</p>
+      <ol class="card divide-y divide-base-300 rounded-2xl border border-base-300 bg-base-100">
+        <li v-for="e in episodes" :key="'ep-' + e.id" class="flex flex-wrap items-center gap-3 px-4 py-3">
+          <span class="badge badge-outline border-base-300 font-mono text-xs">{{ fmt.episodeCode(e) }}</span>
+          <a :href="titleLink(e.id)" class="link-hover link min-w-0 flex-1 basis-40 font-semibold">{{ e.title }}</a>
+          <span class="text-xs text-base-content/60">{{ fmt.rating(e.avg_rating) }} / 10 · {{ fmt.num(e.review_count) }} review{{ e.review_count === 1 ? '' : 's' }}</span>
+        </li>
+      </ol>
+    </section>
 
     <!-- Quotes -->
     <section v-if="item.quotes && item.quotes.length" class="mt-10">
       <h2 class="mb-1 text-[clamp(24px,3vw,34px)] font-extrabold leading-tight tracking-[-0.02em]">What reviewers wrote</h2>
       <p class="mb-5 max-w-[52ch] font-serif text-lg italic text-base-content/70">Representative reviews from the corpus — the highest-rated ones for this title.</p>
-      <div class="grid gap-5 md:grid-cols-3">
+      <div class="grid grid-cols-1 gap-5 md:grid-cols-3">
         <figure v-for="(q, i) in item.quotes" :key="'q-' + i" class="card rounded-2xl border border-base-300 bg-base-100">
           <div class="card-body p-5">
             <blockquote class="font-serif text-lg italic leading-relaxed">“{{ q.text }}”</blockquote>
@@ -144,16 +203,6 @@
       </div>
     </section>
 
-    <section class="mt-10">
-      <h2 class="mb-3 text-xs font-semibold uppercase tracking-[0.06em] text-base-content/60">Dive deeper</h2>
-      <div class="flex flex-wrap gap-2">
-        <a :href="'reviews.html?title=' + encodeURIComponent(item.id)" class="btn btn-outline btn-sm rounded-full">Reviews for this title →</a>
-        <a :href="'aspects.html?title=' + encodeURIComponent(item.id)" class="btn btn-outline btn-sm rounded-full">Aspect evidence →</a>
-        <a href="opinions.html" class="btn btn-outline btn-sm rounded-full">Opinion mining →</a>
-        <a :href="'similarity.html?id=' + encodeURIComponent(item.id)" class="btn btn-outline btn-sm rounded-full">Similarity →</a>
-        <a href="themes.html" class="btn btn-outline btn-sm rounded-full">Themes →</a>
-      </div>
-    </section>
   </main>
 
   <main v-else class="mx-auto max-w-3xl px-4 py-16 sm:px-6">
@@ -181,13 +230,145 @@
 
   App.boot({
     data: function () {
-      return { titleId: initialId };
+      return { titleId: initialId, activeAspectModel: '', activeThemeModel: '' };
     },
     computed: {
       item: function () { return this.titleIndex[this.titleId] || null; },
-      audience: function () {
-        if (!this.item) return [];
-        return (this.item.audience_mix || []).slice().sort(function (a, b) { return (b.share || 0) - (a.share || 0); });
+      /* ---- Aspect sentiment model tabs (VADER+LogR default, XLM-RoBERTa) ---- */
+      aspectModels: function () {
+        var meta = (this.DATA && this.DATA.aspect_models) || {};
+        var order = ['logreg_vader', 'xlm_roberta'];
+        var out = [];
+        order.forEach(function (id) { if (meta[id]) out.push(meta[id]); });
+        Object.keys(meta).forEach(function (id) { if (order.indexOf(id) === -1) out.push(meta[id]); });
+        if (!out.length) {
+          // Fallback for the mock fixture / older exports with a single aspect series.
+          out.push({
+            id: 'logreg_vader',
+            label: 'VADER + LogR',
+            method: 'logreg+vader',
+            description: 'Aspect sentiment from the exported title series.'
+          });
+        }
+        return out;
+      },
+      activeAspectModelMeta: function () {
+        var list = this.aspectModels;
+        for (var i = 0; i < list.length; i++) {
+          if (list[i].id === this.activeAspectModel) return list[i];
+        }
+        return list[0] || { id: 'logreg_vader', label: 'VADER + LogR', description: '' };
+      },
+      activeAspectModelId: function () { return this.activeAspectModelMeta.id; },
+      activeAspectRows: function () {
+        var item = this.item;
+        if (!item) return [];
+        var by = item.aspects_by_model;
+        var mid = this.activeAspectModelId;
+        if (by && by[mid]) return by[mid];
+        return item.aspects || [];
+      },
+      aspectChartHeight: function () {
+        return Math.max(320, this.activeAspectRows.length * 24);
+      },
+      /* ---- Theme model tabs (NMF default, Top2Vec, XLM-RoBERTa/BERTopic) ---- */
+      themeModels: function () {
+        var meta = (this.DATA && this.DATA.theme_models) || {};
+        var order = ['nmf', 'top2vec', 'xlm_roberta'];
+        var out = [];
+        order.forEach(function (id) { if (meta[id]) out.push(meta[id]); });
+        Object.keys(meta).forEach(function (id) { if (order.indexOf(id) === -1) out.push(meta[id]); });
+        if (!out.length) {
+          // Fallback for the mock fixture / older exports with a single theme series.
+          out.push({
+            id: 'nmf',
+            label: 'NMF',
+            method: 'tfidf+nmf',
+            description: 'Topic weights from the exported NMF theme model.'
+          });
+        }
+        return out;
+      },
+      activeThemeModelMeta: function () {
+        var list = this.themeModels;
+        for (var i = 0; i < list.length; i++) {
+          if (list[i].id === this.activeThemeModel) return list[i];
+        }
+        return list[0] || { id: 'nmf', label: 'NMF', description: '' };
+      },
+      activeThemeModelId: function () { return this.activeThemeModelMeta.id; },
+      activeThemeRows: function () {
+        var item = this.item;
+        if (!item) return [];
+        var by = item.themes_by_model;
+        var mid = this.activeThemeModelId;
+        if (by && by[mid]) return by[mid];
+        return item.themes || [];
+      },
+      themeMinReviews: function () {
+        var list = this.themeModels;
+        for (var i = 0; i < list.length; i++) {
+          if (typeof list[i].min_reviews === 'number' && list[i].min_reviews > 0) {
+            return list[i].min_reviews;
+          }
+        }
+        return 10;
+      },
+      parentSeries: function () {
+        var id = this.item && this.item.parent_series_id;
+        return id ? (this.titleIndex[id] || null) : null;
+      },
+      episodes: function () {
+        var self = this;
+        if (!this.item || !this.item.episodes) return [];
+        return this.item.episodes.map(function (e) {
+          var t = self.titleIndex[e.id];
+          return t ? {
+            id: t.id,
+            title: t.title,
+            season_number: t.season_number,
+            episode_number: t.episode_number,
+            review_count: t.review_count,
+            avg_rating: t.avg_rating
+          } : e;
+        });
+      },
+      polarityRows: function () {
+        var rows = (this.activeAspectRows || []).map(function (r) {
+          // nlp.export emits pos/neu/neg as normalized shares summing to 1.0,
+          // with exact _count fields behind them.
+          var p = Number(r.pos);
+          var n = Number(r.neu);
+          var g = Number(r.neg);
+          if (!isFinite(p) || !isFinite(n) || !isFinite(g)) {
+            p = 0; n = 0; g = 0;
+          }
+          var sum = p + n + g;
+          if (!(sum > 0)) {
+            // Legacy fallback: derive the split from the average sentiment sign.
+            var s = Number(r.sentiment) || 0;
+            p = s >= 0.15 ? 1 : 0;
+            g = s <= -0.15 ? 1 : 0;
+            n = 1 - p - g;
+            sum = 1;
+          } else if (Math.abs(sum - 1) > 0.02) {
+            p = p / sum; n = n / sum; g = g / sum;
+          }
+          return {
+            canonical: r.canonical,
+            mentions: Number(r.mentions) || 0,
+            sentiment: Number(r.sentiment) || 0,
+            pos: p,
+            neu: n,
+            neg: g,
+            pos_count: Number(r.pos_count) || 0,
+            neu_count: Number(r.neu_count) || 0,
+            neg_count: Number(r.neg_count) || 0
+          };
+        });
+        return rows.sort(function (a, b) {
+          return (b.mentions - a.mentions) || String(a.canonical).localeCompare(String(b.canonical));
+        });
       },
       similar: function () {
         var self = this;
@@ -199,11 +380,36 @@
       }
     },
     methods: {
+      setAspectModel: function (id) {
+        if (this.activeAspectModelId === id) return;
+        this.activeAspectModel = id;
+      },
+      cycleAspectModel: function (delta) {
+        var list = this.aspectModels;
+        if (!list.length) return;
+        var idx = 0;
+        for (var i = 0; i < list.length; i++) {
+          if (list[i].id === this.activeAspectModelId) idx = i;
+        }
+        var next = (idx + delta + list.length) % list.length;
+        this.setAspectModel(list[next].id);
+      },
+      setThemeModel: function (id) {
+        if (this.activeThemeModelId === id) return;
+        this.activeThemeModel = id;
+      },
+      cycleThemeModel: function (delta) {
+        var list = this.themeModels;
+        if (!list.length) return;
+        var idx = 0;
+        for (var i = 0; i < list.length; i++) {
+          if (list[i].id === this.activeThemeModelId) idx = i;
+        }
+        var next = (idx + delta + list.length) % list.length;
+        this.setThemeModel(list[next].id);
+      },
       pairScore: function (p) {
         return Math.round(20 + Math.abs(Number(p) || 0) * 80);
-      },
-      goSimilarity: function () {
-        window.location.href = 'similarity.html?id=' + encodeURIComponent(this.titleId);
       },
       buildCharts: function () {
         var self = this;
@@ -212,7 +418,7 @@
 
         App.chart('ch-title-aspects', function () {
           var c = App.colors();
-          var rows = (item.aspects || []).slice().sort(function (a, b) { return (a.sentiment || 0) - (b.sentiment || 0); });
+          var rows = (self.activeAspectRows || []).slice().sort(function (a, b) { return (a.sentiment || 0) - (b.sentiment || 0); });
           return {
             type: 'bar',
             data: {
@@ -240,34 +446,92 @@
               },
               scales: {
                 x: { min: -1, max: 1, grid: { color: c.grid }, ticks: { color: c.muted, stepSize: 0.5, callback: function (v) { return (v > 0 ? '+' : '') + v; } } },
-                y: { grid: { display: false }, ticks: { color: c.text, font: { weight: '600' } } }
+                y: { grid: { display: false }, ticks: { color: c.text, autoSkip: false, font: { weight: '600' } } }
               }
             }
           };
         });
 
-        App.chart('ch-title-audience', function () {
+        App.chart('ch-title-polarity', function () {
           var c = App.colors();
-          var rows = self.audience;
+          var rows = self.polarityRows;
+          if (!rows.length) return null;
+          function pct(v) { return Math.round((v || 0) * 1000) / 10; }
           return {
-            type: 'doughnut',
+            type: 'bar',
             data: {
-              labels: rows.map(function (r) { return self.segmentLabel(r.segment_id); }),
-              datasets: [{
-                data: rows.map(function (r) { return Math.round((r.share || 0) * 1000) / 10; }),
-                backgroundColor: rows.map(function (r) { return self.segmentColor(r.segment_id); }),
-                borderColor: c.panel,
-                borderWidth: 2,
-                hoverOffset: 5
-              }]
+              labels: rows.map(function (r) { return fmt.aspect(r.canonical); }),
+              datasets: [
+                {
+                  label: 'Neutral (left)',
+                  data: rows.map(function (r) { return -pct(r.neu / 2); }),
+                  backgroundColor: App.hexA(c.neu, 0.45),
+                  borderRadius: 0,
+                  barThickness: 14
+                },
+                {
+                  label: 'Neutral (right)',
+                  data: rows.map(function (r) { return pct(r.neu / 2); }),
+                  backgroundColor: App.hexA(c.neu, 0.45),
+                  borderRadius: 0,
+                  barThickness: 14
+                },
+                {
+                  label: 'Negative',
+                  data: rows.map(function (r) { return -pct(r.neg); }),
+                  backgroundColor: App.hexA(c.neg, 0.85),
+                  borderRadius: 3,
+                  barThickness: 14
+                },
+                {
+                  label: 'Positive',
+                  data: rows.map(function (r) { return pct(r.pos); }),
+                  backgroundColor: App.hexA(c.pos, 0.85),
+                  borderRadius: 3,
+                  barThickness: 14
+                }
+              ]
             },
             options: {
-              cutout: '60%',
+              indexAxis: 'y',
               plugins: {
                 legend: { display: false },
                 tooltip: Object.assign(App.tooltipStyle(), {
-                  callbacks: { label: function (ctx) { return ' ' + ctx.label + ': ' + ctx.parsed + '% of reviews'; } }
+                  callbacks: {
+                    title: function (items) {
+                      var r = rows[items[0].dataIndex];
+                      return fmt.aspect(r.canonical) + ' · ' + fmt.num(r.mentions) + ' mention' + (r.mentions === 1 ? '' : 's');
+                    },
+                    label: function (ctx) {
+                      var r = rows[ctx.dataIndex];
+                      if (ctx.dataset.label === 'Positive') return ' Positive: ' + fmt.pct1(r.pos);
+                      if (ctx.dataset.label === 'Negative') return ' Negative: ' + fmt.pct1(r.neg);
+                      return ' Neutral: ' + fmt.pct1(r.neu);
+                    },
+                    footer: function (items) {
+                      var r = rows[items[0].dataIndex];
+                      var counts = r.pos_count + r.neu_count + r.neg_count;
+                      if (counts > 0) {
+                        return r.pos_count + ' pos · ' + r.neu_count + ' neu · ' + r.neg_count + ' neg · avg ' + fmt.signed(r.sentiment);
+                      }
+                      return 'Avg sentiment ' + fmt.signed(r.sentiment);
+                    }
+                  }
                 })
+              },
+              scales: {
+                x: {
+                  stacked: true,
+                  min: -100,
+                  max: 100,
+                  grid: { color: c.grid },
+                  ticks: { color: c.muted, stepSize: 25, callback: function (v) { return Math.abs(v) + '%'; } }
+                },
+                y: {
+                  stacked: true,
+                  grid: { display: false },
+                  ticks: { color: c.text, autoSkip: false, font: { weight: '600' } }
+                }
               }
             }
           };
@@ -311,7 +575,7 @@
 
         App.chart('ch-title-themes', function () {
           var c = App.colors();
-          var rows = (item.themes || []).slice().sort(function (a, b) { return (a.weight || 0) - (b.weight || 0); });
+          var rows = (self.activeThemeRows || []).slice().sort(function (a, b) { return (a.weight || 0) - (b.weight || 0); });
           var col = self.clusterColor(item.cluster_id);
           return {
             type: 'bar',
@@ -340,6 +604,14 @@
             }
           };
         });
+      }
+    },
+    watch: {
+      activeAspectModel: function () {
+        this.$nextTick(function () { App.rebuildCharts(); });
+      },
+      activeThemeModel: function () {
+        this.$nextTick(function () { App.rebuildCharts(); });
       }
     },
     mounted: function () {

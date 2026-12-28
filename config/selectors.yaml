@@ -53,29 +53,30 @@ letterboxd:
   base_url: "https://letterboxd.com"
 
   listing:
-    title_link: 'a[href*="/film/"]'
-    result_card: 'li.poster-container, div.film-poster, li.griditem'
+    title_link: 'a[href*="/film/"], [data-item-slug]'
+    result_card: 'li.posteritem, li.poster-container, div.film-poster, li.griditem'
     next_page: 'a.next, a[rel="next"]'
 
   film_page:
-    title: 'h1.headline-1, h1[class*="headline"]'
+    title: 'h1.headline-1, h1[class*="headline"], meta[name="twitter:title"]'
     original_title: 'h2.originalname'
-    year: 'small.number a, div.releaseyear a, span.releaseyear'
-    rating: 'meta[itemprop="ratingValue"]'
+    year: 'div.releaseyear a, span.releasedate a, small.number a, span.releaseyear'
+    rating: 'meta[name="twitter:data2"], meta[itemprop="ratingValue"]'
     poster: 'div.film-poster img, img.image-2, img[src*="poster"]'
     synopsis: 'div.truncate p, div#film-page-wrapper p'
     genres: 'div#tab-genres a, a[href*="/films/genre/"]'
+    imdb_link: 'a[href*="imdb.com/title/"]'
     review_total: 'a[href*="/reviews/"]'
 
   reviews:
-    card: 'li.article, article.review, div.review'
-    author: 'strong.name a, a.name, span.name'
-    display_name: 'strong.name, span.name'
-    rating: 'span.rating, span[class*="rating"]'
-    date: 'span._review-date, time, span.date'
+    card: 'article.production-viewing, li.article, article.review, div.review'
+    author: 'a.context, strong.name a, a.name, span.name'
+    display_name: 'strong.displayname, strong.name, span.name'
+    rating: 'span.inline-rating, span.rating, span[class*="rating"]'
+    date: 'time.timestamp, span._review-date, time, span.date'
     summary: 'h2, strong.title'
-    body: 'div.body-text, div.review-body, div.body'
-    likes: 'p.like-count, span.like-count, p[class*="like"]'
+    body: 'div.js-review-body, div.body-text, div.review-body, div.body'
+    likes: 'p.like-link-target, p.like-count, span.like-count, p[class*="like"]'
     review_link: 'a.context, a[href*="/film/"]'
     next_page: 'a.next, a[rel="next"]'
     total: 'div.pagination'

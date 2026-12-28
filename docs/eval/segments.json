@@ -1,0 +1,39 @@
+{
+  "best_k": 2,
+  "best_silhouette": 0.4671,
+  "k_silhouette_curve": {
+    "2": 0.4671,
+    "3": 0.2737,
+    "4": 0.3188,
+    "5": 0.3467,
+    "6": 0.3715
+  },
+  "segments": [
+    {
+      "id": 0,
+      "label": "Balanced Regulars 1",
+      "size": 15213,
+      "centroid": {
+        "reviews_written": 1.055,
+        "mean_rating": 7.806,
+        "std_rating": 0.011,
+        "technical_score": 0.134,
+        "story_score": 0.233,
+        "sentiment_mean": 0.25
+      }
+    },
+    {
+      "id": 1,
+      "label": "Story & Theme Seekers",
+      "size": 1180,
+      "centroid": {
+        "reviews_written": 3.805,
+        "mean_rating": 6.89,
+        "std_rating": 1.684,
+        "technical_score": 0.166,
+        "story_score": 0.318,
+        "sentiment_mean": 0.099
+      }
+    }
+  ]
+}

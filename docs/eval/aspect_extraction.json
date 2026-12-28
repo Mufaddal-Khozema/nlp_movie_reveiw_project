@@ -1,0 +1,20 @@
+{
+  "method": "discovered aspects (noun-phrase mining + context clustering) matched by alias regex; scored with VADER+LogReg and XLM-RoBERTa",
+  "discovery_method": "discovered_noun_phrases+context_cluster",
+  "discovery_candidates": 550,
+  "aspect_models": [
+    "logreg+vader",
+    "xlm_roberta"
+  ],
+  "labeled_spans": 0,
+  "precision": null,
+  "recall": null,
+  "f1": null,
+  "note": "No hand-labeled aspect spans in data/labeled/; precision/recall not computed. Coverage metrics are computed from SQLite aspect_mentions (primary model pass).",
+  "aspects_hit": 24,
+  "mentions": 37743,
+  "reviews_with_mentions": 10641,
+  "reviews_total": 20544,
+  "review_coverage": 0.518,
+  "mentions_per_covered_review": 3.55
+}

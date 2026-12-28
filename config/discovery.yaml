@@ -6,9 +6,9 @@
 # Leave a URL empty until it is supplied: `python -m scraper.run --discover`
 # exits with a clear message telling you which one is missing.
 
-imdb_list_url: ""
+imdb_list_url: "https://www.imdb.com/search/title/?country_of_origin=PK&sort=release_date,asc"
 
-letterboxd_list_url: ""
+letterboxd_list_url: "https://letterboxd.com/films/country/pakistan/by/release-earliest/"
 
 # Optional manual blacklist of IMDb ids to skip during discovery.
 exclude_imdb_ids: []

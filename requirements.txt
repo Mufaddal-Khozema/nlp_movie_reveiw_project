@@ -10,7 +10,15 @@ spacy
 nltk
 vaderSentiment
 sentence-transformers
+transformers
+torch
+bertopic
+top2vec
+umap-learn
+hdbscan
 numpy
 scipy
 pyyaml
 tqdm
+# Top2Vec declares gensim, which does not build on Python 3.14. nlp/themes.py
+# installs a minimal gensim import shim for Top2Vec's custom-embedding path.

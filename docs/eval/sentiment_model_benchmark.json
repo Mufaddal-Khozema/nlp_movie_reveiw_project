@@ -1,0 +1,270 @@
+{
+  "n": 100,
+  "results": [
+    {
+      "model": "VADER (English)",
+      "accuracy": 0.63,
+      "precision_macro": 0.4418,
+      "recall_macro": 0.4464,
+      "f1_macro": 0.4437,
+      "precision_weighted": 0.6214,
+      "recall_weighted": 0.63,
+      "f1_weighted": 0.6255,
+      "per_class": {
+        "negative": {
+          "precision": 0.3889,
+          "recall": 0.4118,
+          "f1": 0.4,
+          "support": 17
+        },
+        "neutral": {
+          "precision": 0.1538,
+          "recall": 0.1333,
+          "f1": 0.1429,
+          "support": 15
+        },
+        "positive": {
+          "precision": 0.7826,
+          "recall": 0.7941,
+          "f1": 0.7883,
+          "support": 68
+        }
+      },
+      "confusion_matrix_labels": [
+        "negative",
+        "neutral",
+        "positive"
+      ],
+      "confusion_matrix": [
+        [
+          7,
+          5,
+          5
+        ],
+        [
+          3,
+          2,
+          10
+        ],
+        [
+          8,
+          6,
+          54
+        ]
+      ],
+      "elapsed_sec": 0.1
+    },
+    {
+      "model": "XLM-RoBERTa (Multilingual)",
+      "accuracy": 0.67,
+      "precision_macro": 0.5421,
+      "recall_macro": 0.5863,
+      "f1_macro": 0.5316,
+      "precision_weighted": 0.7251,
+      "recall_weighted": 0.67,
+      "f1_weighted": 0.6774,
+      "per_class": {
+        "negative": {
+          "precision": 0.4,
+          "recall": 0.8235,
+          "f1": 0.5385,
+          "support": 17
+        },
+        "neutral": {
+          "precision": 0.3333,
+          "recall": 0.2,
+          "f1": 0.25,
+          "support": 15
+        },
+        "positive": {
+          "precision": 0.8929,
+          "recall": 0.7353,
+          "f1": 0.8065,
+          "support": 68
+        }
+      },
+      "confusion_matrix_labels": [
+        "negative",
+        "neutral",
+        "positive"
+      ],
+      "confusion_matrix": [
+        [
+          14,
+          2,
+          1
+        ],
+        [
+          7,
+          3,
+          5
+        ],
+        [
+          14,
+          4,
+          50
+        ]
+      ],
+      "elapsed_sec": 20.9
+    },
+    {
+      "model": "Multilingual DistilBERT",
+      "accuracy": 0.55,
+      "precision_macro": 0.3202,
+      "recall_macro": 0.3725,
+      "f1_macro": 0.3381,
+      "precision_weighted": 0.5342,
+      "recall_weighted": 0.55,
+      "f1_weighted": 0.5378,
+      "per_class": {
+        "negative": {
+          "precision": 0.2333,
+          "recall": 0.4118,
+          "f1": 0.2979,
+          "support": 17
+        },
+        "neutral": {
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0,
+          "support": 15
+        },
+        "positive": {
+          "precision": 0.7273,
+          "recall": 0.7059,
+          "f1": 0.7164,
+          "support": 68
+        }
+      },
+      "confusion_matrix_labels": [
+        "negative",
+        "neutral",
+        "positive"
+      ],
+      "confusion_matrix": [
+        [
+          7,
+          2,
+          8
+        ],
+        [
+          5,
+          0,
+          10
+        ],
+        [
+          18,
+          2,
+          48
+        ]
+      ],
+      "elapsed_sec": 287.15
+    },
+    {
+      "model": "DistilBERT Emotion (English)",
+      "accuracy": 0.64,
+      "precision_macro": 0.4648,
+      "recall_macro": 0.5075,
+      "f1_macro": 0.4652,
+      "precision_weighted": 0.6156,
+      "recall_weighted": 0.64,
+      "f1_weighted": 0.6177,
+      "per_class": {
+        "negative": {
+          "precision": 0.4444,
+          "recall": 0.7059,
+          "f1": 0.5455,
+          "support": 17
+        },
+        "neutral": {
+          "precision": 0.2,
+          "recall": 0.0667,
+          "f1": 0.1,
+          "support": 15
+        },
+        "positive": {
+          "precision": 0.75,
+          "recall": 0.75,
+          "f1": 0.75,
+          "support": 68
+        }
+      },
+      "confusion_matrix_labels": [
+        "negative",
+        "neutral",
+        "positive"
+      ],
+      "confusion_matrix": [
+        [
+          12,
+          0,
+          5
+        ],
+        [
+          2,
+          1,
+          12
+        ],
+        [
+          13,
+          4,
+          51
+        ]
+      ],
+      "elapsed_sec": 62.13
+    },
+    {
+      "model": "VADER-Multi (Translation)",
+      "accuracy": 0.63,
+      "precision_macro": 0.4418,
+      "recall_macro": 0.4464,
+      "f1_macro": 0.4437,
+      "precision_weighted": 0.6214,
+      "recall_weighted": 0.63,
+      "f1_weighted": 0.6255,
+      "per_class": {
+        "negative": {
+          "precision": 0.3889,
+          "recall": 0.4118,
+          "f1": 0.4,
+          "support": 17
+        },
+        "neutral": {
+          "precision": 0.1538,
+          "recall": 0.1333,
+          "f1": 0.1429,
+          "support": 15
+        },
+        "positive": {
+          "precision": 0.7826,
+          "recall": 0.7941,
+          "f1": 0.7883,
+          "support": 68
+        }
+      },
+      "confusion_matrix_labels": [
+        "negative",
+        "neutral",
+        "positive"
+      ],
+      "confusion_matrix": [
+        [
+          7,
+          5,
+          5
+        ],
+        [
+          3,
+          2,
+          10
+        ],
+        [
+          8,
+          6,
+          54
+        ]
+      ],
+      "elapsed_sec": 192.97
+    }
+  ]
+}

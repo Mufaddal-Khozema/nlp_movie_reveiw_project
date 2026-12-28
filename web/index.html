@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Pakistan's Best — Pakistani screens, mapped</title>
-<meta name="description" content="Pakistan's Best: an interactive atlas of Pakistani films and TV dramas, mapped by what reviewers actually say. Explore aspects, audience segments, recurring phrases, themes and look-alike titles.">
+<meta name="description" content="Pakistan's Best: an interactive atlas of Pakistani films and TV dramas. Search a title and explore the map grouped by what reviewers actually talk about.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -13,49 +13,57 @@
 <script src="theme.js"></script>
 <style>
   [v-cloak] { display: none !important; }
-  html { scroll-padding-top: 0; }
-  @media (prefers-reduced-motion: no-preference) {
-    html { scroll-behavior: smooth; }
-    .bub { transition: fill-opacity .25s ease, stroke-width .25s ease, stroke .25s ease; }
+  /* Keep the map from shifting / re-fitting when the quick-look <dialog> locks page scrolling. */
+  html { scrollbar-gutter: stable; }
+  /* Keyboard / screen-reader title list over the canvas: visually hidden until focused. */
+  .atlas-a11y {
+    position: absolute;
+    width: 1px; height: 1px;
+    margin: -1px; padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
   }
-  @media (prefers-reduced-motion: reduce) {
-    html { scroll-behavior: auto; }
+  .atlas-a11y:focus-within,
+  .atlas-a11y.is-open {
+    left: .75rem; top: .75rem; z-index: 30;
+    width: auto; height: auto;
+    max-width: min(21rem, calc(100% - 1.5rem));
+    max-height: 60%;
+    margin: 0; padding: .5rem;
+    overflow: auto;
+    white-space: normal;
+    clip-path: none;
+    border-radius: 1rem;
+    border: 1px solid var(--line, #dcd7e3);
+    background: var(--panel, #ffffff);
+    color: var(--ink, #17141d);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, .18);
   }
 </style>
 </head>
 <body data-page="index" class="min-h-screen bg-base-200 font-sans text-base-content antialiased">
 <div id="app" v-cloak>
 
-  <!-- ============================== ATLAS HERO ============================== -->
-  <section id="s0" class="flex h-[100svh] min-h-[560px] flex-col">
+  <!-- ============================== ATLAS ============================== -->
+  <section class="flex h-[100svh] min-h-[560px] flex-col">
     <div id="top" class="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-3 sm:px-6">
       <a href="index.html" class="text-2xl font-extrabold tracking-tight">Pakistan's Best</a>
       <span class="hidden font-serif text-sm italic text-base-content/60 lg:inline">Pakistani screens, mapped</span>
       <div class="ml-auto flex items-center gap-1.5">
-        <details class="dropdown dropdown-end">
-          <summary class="btn btn-outline btn-sm rounded-full">Explore analysis
-            <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
-          </summary>
-          <ul class="menu dropdown-content z-50 mt-2 w-56 rounded-box border border-base-300 bg-base-100 p-2 shadow-lg">
-            <li><a href="aspects.html">Aspect explorer</a></li>
-            <li><a href="opinions.html">Opinion mining</a></li>
-            <li><a href="segments.html">Audience segments</a></li>
-            <li><a href="similarity.html">Similarity</a></li>
-            <li><a href="themes.html">Themes</a></li>
-            <li><a href="reviews.html">Reviews browser</a></li>
-            <li><a href="method.html">Methodology</a></li>
-          </ul>
-        </details>
         <span v-if="isMock" class="badge badge-warning badge-sm font-semibold" title="Design fixture — mock data, not real reviews">MOCK</span>
         <theme-toggle></theme-toggle>
       </div>
     </div>
 
-    <div class="flex flex-col gap-2 px-3 pb-3 sm:flex-row sm:flex-wrap sm:items-center sm:px-6">
-      <input v-model="query" type="search" placeholder="Search a title" aria-label="Search a title"
+    <!-- Title search + cluster filter -->
+    <div id="search" class="flex flex-col gap-2 px-3 pb-3 sm:flex-row sm:flex-wrap sm:items-center sm:px-6">
+      <label class="sr-only" for="q">Search a title</label>
+      <input id="q" v-model="query" type="search" placeholder="Search a title" aria-label="Search a title"
              class="input input-bordered h-9 w-full rounded-full bg-base-100 text-sm sm:w-56"
              @keydown.enter="openBest">
-      <div class="flex items-center gap-2 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0">
+      <div class="flex items-center gap-2 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0" role="group" aria-label="Filter by cluster">
         <button type="button" class="btn btn-sm shrink-0 rounded-full"
                 :class="clusterFilter < 0 ? 'btn-primary' : 'btn-outline border-base-300 bg-base-100'"
                 :aria-pressed="clusterFilter < 0 ? 'true' : 'false'" @click="setCluster(-1)">All</button>
@@ -68,358 +76,386 @@
       </div>
       <button v-if="bestMatch" id="bm" type="button" class="btn btn-primary btn-sm shrink-0 rounded-full"
               @click="openDialog(bestMatch.id)">Best match: {{ bestMatch.title }} →</button>
+      <span v-else-if="query.trim()" class="shrink-0 text-xs text-base-content/60">No titles match “{{ truncate(query.trim(), 24) }}”.</span>
+      <a href="#s1" class="btn btn-ghost btn-sm shrink-0 rounded-full">Browse all titles ↓</a>
     </div>
 
-    <div id="hero" class="flex min-h-0 flex-1 border-t border-base-300">
+    <!-- Map method tabs: TF-IDF (default), LSA / SVD, XLM-RoBERTa -->
+    <div id="map-method" class="flex flex-wrap items-center gap-x-2 gap-y-1.5 border-t border-base-300 px-3 py-2 sm:px-6">
+      <span id="map-method-label" class="text-xs font-semibold uppercase tracking-wide text-base-content/60">Map method</span>
+      <div class="flex items-center gap-1.5 overflow-x-auto pb-0.5 sm:pb-0" role="tablist" aria-labelledby="map-method-label">
+        <button v-for="m in mapMethods" :key="'mt-' + m.id" type="button" role="tab"
+                class="btn btn-sm shrink-0 rounded-full"
+                :class="activeMethod === m.id ? 'btn-primary' : 'btn-outline border-base-300 bg-base-100'"
+                :aria-selected="activeMethod === m.id ? 'true' : 'false'"
+                :title="m.description || m.label"
+                @click="setMethod(m.id)"
+                @keydown.left.prevent="cycleMethod(-1)"
+                @keydown.right.prevent="cycleMethod(1)">{{ m.label }}</button>
+      </div>
+      <span v-if="activeMethodMeta.description" class="min-w-0 basis-full text-xs text-base-content/60 sm:ml-auto sm:basis-auto sm:max-w-[55%] sm:truncate"
+            :title="activeMethodMeta.description">{{ activeMethodMeta.description }}</span>
+    </div>
+
+    <!-- Map (Chart.js bubble scatter over the active method's coords; drag to pan, Ctrl+scroll / pinch to zoom) -->
+    <div id="hero" class="flex min-h-0 flex-1">
       <div id="atlas" ref="atlas" class="relative min-h-[280px] min-w-0 flex-1">
-        <svg id="map" ref="map" :viewBox="viewBox" class="block h-full w-full" role="img" aria-label="Map of Pakistani films and shows grouped by theme">
-          <text v-for="a in anchors" :key="'lab-' + a.id" :x="a.x" :y="a.y" text-anchor="middle" font-weight="700"
-                :font-size="mobile ? 15 : 17" class="pointer-events-none select-none" :fill="clusterColor(a.id)">{{ a.label }}</text>
-          <circle v-for="b in bubbles" :key="b.id" class="bub cursor-pointer outline-none" :cx="b.x.toFixed(1)" :cy="b.y.toFixed(1)"
-                  :r="b.r.toFixed(1)" :fill="clusterColor(b.cluster_id)" :fill-opacity="dimmed(b) ? '0.12' : '0.85'"
-                  :stroke="selectedId === b.id ? 'var(--ink)' : 'var(--panel)'" :stroke-width="selectedId === b.id ? 5 : 2"
-                  tabindex="0" role="button" :aria-label="b.aria"
-                  @mousemove="onBubbleMove($event, b)" @mouseleave="tip.show = false"
-                  @focus="onBubbleFocus(b)" @blur="tip.show = false"
-                  @click="openDialog(b.id)" @keydown.enter.prevent="openDialog(b.id)" @keydown.space.prevent="openDialog(b.id)"></circle>
-        </svg>
-        <div id="tipb" role="tooltip" class="pointer-events-none absolute z-10 whitespace-nowrap rounded-md bg-primary px-2.5 py-1 text-xs text-primary-content"
-             :style="{ left: tip.x + 'px', top: tip.y + 'px', display: tip.show ? 'block' : 'none' }">{{ tip.text }}</div>
-        <button id="dn" type="button" class="btn btn-outline btn-sm absolute bottom-16 left-1/2 -translate-x-1/2 rounded-full bg-base-100"
-                @click="go('s1')">Browse all titles <span aria-hidden="true">↓</span></button>
+        <div ref="mapWrap" class="absolute inset-0">
+          <canvas id="map" ref="map" role="img"
+                  :aria-label="'Bubble map of Pakistani films and shows (' + activeMethodMeta.label + '): each bubble is a title, sized by review count and coloured by thematic cluster'">Bubble map of Pakistani films and shows grouped by theme.</canvas>
+        </div>
+
+        <!-- Keyboard + screen-reader route to every bubble (reveals as a panel when focused) -->
+        <div class="atlas-a11y" :class="{ 'is-open': chartFailed }" role="group" aria-label="Map titles">
+          <p class="mb-1 px-2 text-xs font-semibold">Map titles ({{ focusBubbles.length }})</p>
+          <ul class="flex flex-col">
+            <li v-for="b in focusBubbles" :key="'kb-' + b.id">
+              <button type="button" class="w-full rounded-md px-2 py-1 text-left text-xs leading-snug hover:bg-base-200 focus:bg-base-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+                      @click="openDialog(b.id)">{{ b.aria }}</button>
+            </li>
+          </ul>
+        </div>
+
+        <p v-if="chartFailed" class="absolute inset-0 flex items-center justify-center p-6 text-center text-sm text-base-content/70">
+          The bubble chart could not load. Use the map title list or the title grid below.
+        </p>
+
+        <!-- Zoom controls (buttons keep zoom usable without a wheel / pinch) -->
+        <div class="absolute right-3 top-3 z-20 flex flex-col gap-1.5 sm:right-4 sm:top-4" role="group" aria-label="Map zoom controls">
+          <button type="button" class="btn btn-sm btn-circle h-9 w-9 min-h-0 border border-base-300 bg-base-100 shadow-sm"
+                  :disabled="!chartZoomable" aria-controls="map" aria-label="Zoom in" title="Zoom in" @click="zoomIn">
+            <span aria-hidden="true" class="text-lg leading-none">+</span>
+          </button>
+          <button type="button" class="btn btn-sm btn-circle h-9 w-9 min-h-0 border border-base-300 bg-base-100 shadow-sm"
+                  :disabled="!chartZoomable || !zoomed" aria-controls="map" aria-label="Zoom out" title="Zoom out" @click="zoomOut">
+            <span aria-hidden="true" class="text-lg leading-none">−</span>
+          </button>
+          <button type="button" class="btn btn-sm btn-circle h-9 w-9 min-h-0 border border-base-300 bg-base-100 shadow-sm"
+                  :disabled="!chartZoomable || !zoomed" aria-controls="map" aria-label="Reset zoom" title="Reset zoom" @click="resetZoom">
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
+          </button>
+        </div>
+
+        <p v-if="!chartFailed" id="map-hint" class="pointer-events-none absolute bottom-3 left-1/2 w-max max-w-[92%] -translate-x-1/2 text-center text-xs text-base-content/60">
+          <span class="hidden sm:inline">Drag to pan · Ctrl + scroll or pinch to zoom · click a bubble to open it</span>
+          <span class="sm:hidden">Drag to pan · pinch to zoom · tap a bubble</span>
+        </p>
       </div>
     </div>
   </section>
 
-  <!-- ============================== TITLE GRID ============================== -->
-  <section id="s1" class="mx-auto max-w-[1400px] px-[clamp(16px,5vw,64px)] pb-16 pt-10 sm:pt-14">
-    <div class="mb-4 flex flex-wrap items-end justify-between gap-3">
+  <!-- ============================== TITLE GRID LISTING ============================== -->
+  <section id="s1" class="mx-auto w-full max-w-[1400px] px-4 pb-10 pt-10 sm:px-6">
+    <div class="mb-5 flex flex-wrap items-end justify-between gap-3">
       <div>
-        <p class="mb-1 text-xs font-semibold uppercase tracking-[0.08em] text-base-content/60">The whole shelf</p>
-        <h2 id="gc" class="text-[clamp(28px,4.5vw,48px)] font-extrabold leading-[1.02] tracking-[-0.03em]">{{ gridHeading }}</h2>
+        <h2 class="text-[clamp(26px,3.5vw,40px)] font-extrabold leading-tight tracking-[-0.02em]">
+          {{ hits.length === titles.length ? 'All ' + titles.length + ' titles' : hits.length + (hits.length === 1 ? ' title matches' : ' titles match') }}
+        </h2>
+        <p class="mt-1 font-serif text-base italic text-base-content/70">Tap a poster for a quick look, or open its full page from there.</p>
+        <p v-if="episodesNested.length" class="mt-1 text-xs text-base-content/60">
+          Episodes are listed inside the TV show they belong to, not as standalone titles
+          ({{ episodesNested.length }} episode{{ episodesNested.length === 1 ? '' : 's' }} nested).
+        </p>
       </div>
-      <p class="max-w-md text-sm text-base-content/60">Every card opens a quick look; the full page has charts for aspects, audience, rating, phrases and themes.</p>
+      <a href="#top" class="btn btn-ghost btn-sm rounded-full">↑ Back to the map</a>
     </div>
 
-    <div class="mb-6 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
-      <input v-model="query" type="search" placeholder="Search a title" aria-label="Search titles in the grid"
-             class="input input-bordered h-9 w-full rounded-full bg-base-100 text-sm sm:w-56">
-      <div class="flex flex-wrap items-center gap-2">
-        <button type="button" class="btn btn-sm rounded-full"
+    <!-- Grid search + cluster filters (synced with the map controls) -->
+    <div class="mb-5 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+      <label class="sr-only" for="gq">Search the title list</label>
+      <input id="gq" v-model="query" type="search" placeholder="Search titles" aria-label="Search the title list"
+             class="input input-bordered h-9 w-full rounded-full bg-base-100 text-sm sm:w-56"
+             @keydown.enter="openBest">
+      <div class="flex items-center gap-2 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0" role="group" aria-label="Filter the title list by cluster">
+        <button type="button" class="btn btn-sm shrink-0 rounded-full"
                 :class="clusterFilter < 0 ? 'btn-primary' : 'btn-outline border-base-300 bg-base-100'"
                 :aria-pressed="clusterFilter < 0 ? 'true' : 'false'" @click="setCluster(-1)">All</button>
-        <button v-for="cl in clusters" :key="'g-' + cl.id" type="button" class="btn btn-sm rounded-full"
+        <button v-for="cl in clusters" :key="'g-' + cl.id" type="button"
+                class="btn btn-sm shrink-0 rounded-full"
                 :class="clusterFilter === cl.id ? 'btn-primary' : 'btn-outline border-base-300 bg-base-100'"
                 :aria-pressed="clusterFilter === cl.id ? 'true' : 'false'" @click="setCluster(cl.id)">
           <span class="inline-block h-2.5 w-2.5 rounded-full" :style="{ background: clusterColor(cl.id) }"></span>{{ cl.label }}
         </button>
       </div>
+      <span v-if="query.trim() && !hits.length" class="shrink-0 text-xs text-base-content/60">No titles match “{{ truncate(query.trim(), 24) }}”.</span>
     </div>
 
     <div v-if="hits.length" id="grid" class="grid grid-cols-[repeat(auto-fill,minmax(min(100%,170px),1fr))] gap-4">
       <button v-for="t in hits" :key="t.id" type="button"
-              class="card overflow-hidden rounded-xl border border-base-300 bg-base-100 p-0 text-left text-base-content hover:border-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-              @click="openDialog(t.id)">
-        <span class="flex aspect-[2/3] items-end p-3 text-xl font-extrabold leading-[1.05] tracking-tight" :style="gradientStyle(t.cluster_id)">{{ t.title }}</span>
-        <span class="block p-3 text-sm leading-snug">
-          <b>{{ t.year }}</b> · {{ fmt.kind(t) }}<br>
-          <span class="text-[13px] text-base-content/60">{{ fmt.rating(t.avg_rating) }} rated · {{ clusterLabel(t.cluster_id) }}</span>
+              class="card group min-w-0 overflow-hidden rounded-2xl border border-base-300 bg-base-100 text-left transition hover:-translate-y-0.5 hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              :aria-label="'Quick look: ' + t.title" @click="openDialog(t.id)">
+        <span class="relative block aspect-[3/4] overflow-hidden" :style="gradientStyle(clusterOf(t.id))">
+          <img v-if="t.poster_url" :src="t.poster_url" alt="" loading="lazy" decoding="async"
+               class="absolute inset-0 h-full w-full object-cover transition duration-300 group-hover:scale-[1.03]"
+               @error="onPosterError">
+          <span class="absolute inset-x-0 bottom-0 p-3 text-white"
+                :class="t.poster_url ? 'bg-gradient-to-t from-black/85 via-black/45 to-transparent pt-10' : ''"
+                style="text-shadow: 0 1px 6px rgba(0,0,0,.55)">
+            <span class="break-words text-lg font-extrabold leading-[1.05] tracking-[-0.02em]">{{ t.title }}</span>
+          </span>
+        </span>
+        <span class="block p-3">
+          <span class="block text-xs text-base-content/60">{{ t.year }} · {{ fmt.kind(t) }}</span>
+          <span class="mt-1 flex items-center gap-1.5 text-xs">
+            <span class="inline-block h-2 w-2 shrink-0 rounded-full" :style="{ background: clusterColor(clusterOf(t.id)) }"></span>
+            <span class="font-semibold">{{ fmt.rating(t.avg_rating) }}</span>
+            <span class="truncate text-base-content/60">· {{ clusterLabel(clusterOf(t.id)) }}</span>
+          </span>
         </span>
       </button>
     </div>
-    <div v-else class="alert border border-base-300 bg-base-100">
-      <span>No titles match. Try a different name or filter.</span>
-      <button type="button" class="btn btn-primary btn-sm rounded-full" @click="resetFilters">Clear filters</button>
+
+    <div v-else class="rounded-2xl border border-dashed border-base-300 bg-base-100 px-5 py-10 text-center">
+      <p class="font-semibold">
+        <template v-if="query.trim()">No titles match “{{ truncate(query.trim(), 30) }}”<template v-if="clusterFilter >= 0"> in {{ clusterLabel(clusterFilter).toLowerCase() }}</template>.</template>
+        <template v-else>No titles in {{ clusterLabel(clusterFilter).toLowerCase() }}.</template>
+      </p>
+      <p class="mt-1 text-sm text-base-content/60">Try a different spelling or clear the filters.</p>
+      <button type="button" class="btn btn-outline btn-sm mt-3 rounded-full" @click="clearFilters">Clear filters</button>
     </div>
   </section>
 
-  <!-- ============================== WHAT VIEWERS LOVE ============================== -->
-  <section id="n1" class="mx-auto flex min-h-[92vh] max-w-[1280px] flex-col justify-center px-[clamp(16px,5vw,64px)] py-16">
-    <p class="mb-2 text-xs font-semibold uppercase tracking-[0.08em] text-base-content/60">01 · What viewers love</p>
-    <h2 class="mb-3 max-w-[20ch] text-[clamp(28px,4.5vw,48px)] font-extrabold leading-[1.02] tracking-[-0.03em]">Craft is praised. Pacing is where praise stops.</h2>
-    <p class="mb-8 max-w-[52ch] font-serif text-xl italic text-base-content/70">Aspect-level sentiment across {{ fmt.num(corpus.reviews) }} reviews: how reviewers feel about acting, story, direction, music, visuals, dialogue, pacing and production — and which themes keep surfacing.</p>
-
-    <div class="grid gap-5 lg:grid-cols-[3fr_2fr]">
-      <div class="card rounded-2xl border border-base-300 bg-base-100">
-        <div class="card-body p-5 sm:p-6">
-          <h3 class="text-xs font-semibold uppercase tracking-[0.06em] text-base-content/60">Aspect sentiment across the corpus</h3>
-          <p class="mb-2 text-sm text-base-content/70">Mean polarity from −1 (damning) to +1 (rapturous). Hover a bar for mentions.</p>
-          <div class="relative h-72 sm:h-80"><canvas id="ch-aspects" role="img" aria-label="Diverging bar chart of mean sentiment per aspect across the corpus"></canvas></div>
-          <div class="mt-3 flex flex-wrap gap-2 text-xs">
-            <span v-if="topAspect" class="badge badge-outline border-base-300">Most discussed: <b class="ml-1">{{ fmt.aspect(topAspect.canonical) }}</b>&nbsp;· {{ fmt.num(topAspect.mentions) }} mentions</span>
-            <span v-if="mostContested" class="badge badge-outline border-base-300">Most contested: <b class="ml-1">{{ fmt.aspect(mostContested.canonical) }}</b>&nbsp;· {{ fmt.num(mostContested.neg) }} negative mentions</span>
-          </div>
-        </div>
+  <!-- ============================== QUICK-LOOK DIALOG ============================== -->
+  <dialog id="dlg" ref="dlg" class="modal" aria-label="Title quick look" @close="onDialogClose">
+    <div v-if="dialogTitle" class="modal-box max-w-md overflow-hidden rounded-2xl border border-base-300 bg-base-100 p-0">
+      <div class="relative h-60 overflow-hidden" :style="gradientStyle(clusterOf(dialogTitle.id))">
+        <img v-if="dialogTitle.poster_url" :src="dialogTitle.poster_url" alt=""
+             class="absolute inset-0 h-full w-full object-cover object-[center_20%]"
+             @error="onPosterError">
+        <div class="absolute inset-0"
+             :class="dialogTitle.poster_url ? 'bg-gradient-to-t from-black/90 via-black/35 to-transparent' : ''"></div>
+        <h2 id="dt" class="absolute inset-x-0 bottom-0 m-0 max-w-none p-4 text-3xl font-extrabold leading-[1.02] tracking-[-0.03em] text-white"
+            style="text-shadow: 0 1px 8px rgba(0,0,0,.55)">{{ dialogTitle.title }}</h2>
       </div>
-      <div class="card rounded-2xl border border-base-300 bg-base-100">
-        <div class="card-body p-5 sm:p-6">
-          <h3 class="text-xs font-semibold uppercase tracking-[0.06em] text-base-content/60">Themes across the corpus</h3>
-          <p class="mb-2 text-sm text-base-content/70">Average theme weight per title (share of a title's thematic signal).</p>
-          <div class="relative h-72 sm:h-80"><canvas id="ch-themes" role="img" aria-label="Bar chart of average theme weights across titles"></canvas></div>
-          <div class="mt-3 text-xs text-base-content/60">
-            {{ themesByWeight.length }} themes · strongest: <b class="text-base-content">{{ themesByWeight.length ? themesByWeight[0].label : '—' }}</b> · <a href="themes.html" class="link">Open the themes deep dive →</a>
-          </div>
-        </div>
+      <div class="p-5">
+        <p class="mb-1"><b>{{ dialogTitle.year }}</b> · {{ fmt.kind(dialogTitle) }}</p>
+        <p v-if="dialogTitle.is_episode && dialogTitle.parent_series_title" class="mb-1 text-sm">
+          <span class="badge badge-outline border-base-300 mr-1">{{ fmt.episodeCode(dialogTitle) }}</span>
+          Part of <b>{{ dialogTitle.parent_series_title }}</b>.
+        </p>
+        <p class="mb-1 text-sm text-base-content/70">Rated {{ fmt.rating(dialogTitle.avg_rating) }} from {{ fmt.num(dialogTitle.review_count) }} review{{ dialogTitle.review_count === 1 ? '' : 's' }} in the corpus.</p>
+        <p class="mb-4 text-sm">Grouped under <b :style="{ color: clusterColor(clusterOf(dialogTitle.id)) }">{{ clusterLabel(clusterOf(dialogTitle.id)).toLowerCase() }}</b> <span class="text-base-content/60">({{ activeMethodMeta.label }})</span>.</p>
+        <a :href="titleLink(dialogTitle.id)" class="btn btn-primary w-full rounded-full">Open full page →</a>
+        <form method="dialog" class="mt-2 text-center">
+          <button class="btn btn-ghost btn-sm rounded-full">Close</button>
+        </form>
       </div>
     </div>
-  </section>
-
-  <!-- ============================== WHO REVIEWS ============================== -->
-  <section id="n2" class="mx-auto flex min-h-[92vh] max-w-[1280px] flex-col justify-center px-[clamp(16px,5vw,64px)] py-16">
-    <p class="mb-2 text-xs font-semibold uppercase tracking-[0.08em] text-base-content/60">02 · Who reviews</p>
-    <h2 class="mb-3 max-w-[20ch] text-[clamp(28px,4.5vw,48px)] font-extrabold leading-[1.02] tracking-[-0.03em]">Five kinds of viewers, two sources, four languages.</h2>
-    <p class="mb-8 max-w-[52ch] font-serif text-xl italic text-base-content/70">Each reviewer is assigned to an audience segment. The mix below shows which segments carry the conversation, where reviews come from, and how ratings are distributed.</p>
-
-    <div class="grid gap-5 lg:grid-cols-3">
-      <div class="card rounded-2xl border border-base-300 bg-base-100">
-        <div class="card-body p-5 sm:p-6">
-          <h3 class="text-xs font-semibold uppercase tracking-[0.06em] text-base-content/60">Share of reviews by audience segment</h3>
-          <div class="relative mx-auto h-64 w-full max-w-xs"><canvas id="ch-segments" role="img" aria-label="Doughnut chart of review share by audience segment"></canvas></div>
-          <a href="segments.html" class="link mt-2 text-sm">Open the segments deep dive →</a>
-        </div>
-      </div>
-      <div class="card rounded-2xl border border-base-300 bg-base-100">
-        <div class="card-body p-5 sm:p-6">
-          <h3 class="text-xs font-semibold uppercase tracking-[0.06em] text-base-content/60">Where the reviews come from</h3>
-          <div class="relative mx-auto h-64 w-full max-w-xs"><canvas id="ch-sources" role="img" aria-label="Doughnut chart of reviews by source (IMDb and Letterboxd)"></canvas></div>
-          <div class="mt-2 text-xs text-base-content/60">{{ fmt.num(corpus.reviews) }} reviews in total · {{ fmt.num(corpus.reviewers) }} distinct reviewers</div>
-        </div>
-      </div>
-      <div class="card rounded-2xl border border-base-300 bg-base-100">
-        <div class="card-body p-5 sm:p-6">
-          <h3 class="text-xs font-semibold uppercase tracking-[0.06em] text-base-content/60">Rating distribution</h3>
-          <div class="relative h-64 w-full"><canvas id="ch-ratings" role="img" aria-label="Histogram of review ratings from 0 to 10"></canvas></div>
-          <div class="mt-2 text-xs text-base-content/60">Corpus mean rating <b class="text-base-content">{{ fmt.rating2(corpus.avg_rating) }}</b> / 10</div>
-        </div>
-      </div>
-    </div>
-
-    <div class="mt-5 grid gap-5 lg:grid-cols-[2fr_1fr]">
-      <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-        <div v-for="(seg, i) in segmentStats" :key="seg.id" class="card rounded-2xl border border-base-300 bg-base-100">
-          <div class="card-body gap-1 p-4">
-            <div class="flex items-center justify-between gap-2">
-              <h4 class="font-bold leading-tight">{{ seg.label }}</h4>
-              <span class="badge badge-sm border-0 font-semibold text-white" :style="{ background: paletteColor(i) }">{{ fmt.pct1(seg.reviewShare) }}</span>
-            </div>
-            <p class="text-xs leading-snug text-base-content/70">{{ seg.description }}</p>
-            <div class="mt-1 flex flex-wrap gap-1">
-              <span v-for="term in (seg.top_terms || []).slice(0, 4)" :key="term" class="badge badge-ghost badge-sm">{{ term }}</span>
-            </div>
-            <p class="mt-1 text-[11px] text-base-content/60">{{ fmt.num(seg.size) }} reviewers in the fixture</p>
-          </div>
-        </div>
-      </div>
-      <div class="card rounded-2xl border border-base-300 bg-base-100">
-        <div class="card-body p-5">
-          <h3 class="text-xs font-semibold uppercase tracking-[0.06em] text-base-content/60">Languages reviewers write in</h3>
-          <p class="text-sm text-base-content/70">English dominates, with Roman Urdu and mixed-language reviews close behind and a small Urdu-script share.</p>
-          <div class="mt-2 flex h-4 w-full overflow-hidden rounded-md bg-base-300" role="img" aria-label="Stacked bar of review languages">
-            <span v-for="(l, i) in langStats" :key="l.key" class="block h-full" :style="{ width: l.pct + '%', background: paletteColor(i) }" :title="l.label + ': ' + l.count + ' (' + l.pct.toFixed(1) + '%)'"></span>
-          </div>
-          <ul class="mt-3 space-y-1.5 text-sm">
-            <li v-for="(l, i) in langStats" :key="'ll-' + l.key" class="flex items-center justify-between gap-2">
-              <span class="flex items-center gap-2"><span class="inline-block h-2.5 w-2.5 rounded-full" :style="{ background: paletteColor(i) }"></span>{{ l.label }}</span>
-              <span class="text-base-content/60">{{ fmt.num(l.count) }} · {{ l.pct.toFixed(1) }}%</span>
-            </li>
-          </ul>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <!-- ============================== PHRASES ============================== -->
-  <section id="n3" class="mx-auto flex min-h-[92vh] max-w-[1280px] flex-col justify-center px-[clamp(16px,5vw,64px)] py-16">
-    <p class="mb-2 text-xs font-semibold uppercase tracking-[0.08em] text-base-content/60">03 · Phrases they keep repeating</p>
-    <h2 class="mb-3 max-w-[20ch] text-[clamp(28px,4.5vw,48px)] font-extrabold leading-[1.02] tracking-[-0.03em]">The words reviewers reach for first.</h2>
-    <p class="mb-8 max-w-[52ch] font-serif text-xl italic text-base-content/70">Opinion phrases gathered from every title's review text. Bigger means more titles use the phrase; teal reads positive, pink reads negative.</p>
-
-    <div class="card rounded-2xl border border-base-300 bg-base-100">
-      <div class="card-body p-6 sm:p-8">
-        <div class="flex flex-wrap items-baseline gap-x-5 gap-y-2 leading-none">
-          <span v-for="p in phraseCloud" :key="p.term" class="inline-block cursor-default font-extrabold tracking-tight"
-                :style="{ fontSize: cloudStyle(p.weight, cloudMax, cloudMin).fontSize, opacity: cloudStyle(p.weight, cloudMax, cloudMin).opacity, color: polarityColor(p.polarity) }"
-                :title="p.term + ' · polarity ' + fmt.signed(p.polarity) + ' · used on ' + p.n + ' title' + (p.n === 1 ? '' : 's')">{{ p.term }}</span>
-        </div>
-        <div v-if="!phraseCloud.length" class="text-sm text-base-content/60">No phrases in this dataset yet.</div>
-        <div class="mt-6 flex flex-wrap items-center gap-4 border-t border-base-300 pt-4 text-xs text-base-content/60">
-          <span class="flex items-center gap-1.5"><span class="inline-block h-2.5 w-2.5 rounded-full bg-success"></span> positive phrase</span>
-          <span class="flex items-center gap-1.5"><span class="inline-block h-2.5 w-2.5 rounded-full bg-error"></span> negative phrase</span>
-          <span>size = {{ phraseCloud.length }} most-shared phrases across {{ dataTitleCount }} titles</span>
-          <a href="opinions.html" class="link ml-auto">Open the opinion mining deep dive →</a>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <!-- ============================== PICK WHAT TO WATCH ============================== -->
-  <section id="n4" class="mx-auto flex min-h-[92vh] max-w-[1280px] flex-col justify-center px-[clamp(16px,5vw,64px)] py-16">
-    <p class="mb-2 text-xs font-semibold uppercase tracking-[0.08em] text-base-content/60">04 · Pick what to watch tonight</p>
-    <h2 class="mb-3 max-w-[20ch] text-[clamp(28px,4.5vw,48px)] font-extrabold leading-[1.02] tracking-[-0.03em]">Start from a title you loved, or a strength you want.</h2>
-    <p class="mb-8 max-w-[52ch] font-serif text-xl italic text-base-content/70">Two ways in: choose a title to get its five closest neighbours from the review-text similarity model, or choose an aspect to see which titles reviewers rate highest on it.</p>
-
-    <div class="grid gap-5 lg:grid-cols-2">
-      <div class="card rounded-2xl border border-base-300 bg-base-100">
-        <div class="card-body p-5 sm:p-6">
-          <h3 class="text-xs font-semibold uppercase tracking-[0.06em] text-base-content/60">If you liked this…</h3>
-          <select v-model="pickTitleId" class="select select-bordered mb-4 mt-1 h-11 w-full rounded-full bg-base-100" aria-label="Pick a title you liked">
-            <option v-for="t in titles" :key="'opt-' + t.id" :value="t.id">{{ t.title }} ({{ t.year }})</option>
-          </select>
-          <p v-if="pickTitle" class="mb-3 text-sm text-base-content/70">
-            <b class="text-base-content">{{ pickTitle.title }}</b> · {{ fmt.kind(pickTitle) }} · {{ fmt.rating(pickTitle.avg_rating) }} rated · {{ clusterLabel(pickTitle.cluster_id) }}
-          </p>
-          <ul class="divide-y divide-base-300">
-            <li v-for="(r, i) in titleRecs" :key="'rec-' + r.title.id" class="flex items-center gap-3 py-2.5">
-              <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-base-200 text-xs font-bold">{{ i + 1 }}</span>
-              <span class="min-w-0 flex-1">
-                <a :href="titleLink(r.title.id)" class="link-hover link font-semibold">{{ r.title.title }}</a>
-                <span class="block truncate text-xs text-base-content/60">{{ r.title.year }} · {{ fmt.kind(r.title) }} · {{ r.same ? clusterLabel(pickTitle.cluster_id) : clusterLabel(r.title.cluster_id) }}</span>
-              </span>
-              <span class="badge badge-outline border-base-300 font-mono text-xs">{{ fmt.score(r.score) }}</span>
-              <a :href="titleLink(r.title.id)" class="btn btn-ghost btn-xs rounded-full" :aria-label="'Open ' + r.title.title">→</a>
-            </li>
-          </ul>
-          <p v-if="!titleRecs.length" class="text-sm text-base-content/60">No similarity neighbours for this title.</p>
-        </div>
-      </div>
-
-      <div class="card rounded-2xl border border-base-300 bg-base-100">
-        <div class="card-body p-5 sm:p-6">
-          <h3 class="text-xs font-semibold uppercase tracking-[0.06em] text-base-content/60">…or chase a strength</h3>
-          <select v-model="pickAspect" class="select select-bordered mb-4 mt-1 h-11 w-full rounded-full bg-base-100" aria-label="Pick an aspect">
-            <option v-for="a in aspectsByMentions" :key="'aopt-' + a.canonical" :value="a.canonical">{{ fmt.aspect(a.canonical) }} — corpus mean {{ fmt.signed(a.sentiment) }} ({{ fmt.num(a.mentions) }} mentions)</option>
-          </select>
-          <p class="mb-3 text-sm text-base-content/70">Titles reviewers rate highest on <b class="text-base-content">{{ fmt.aspect(pickAspect) }}</b>, with at least three mentions.</p>
-          <ul class="divide-y divide-base-300">
-            <li v-for="(r, i) in aspectRecs" :key="'arec-' + r.title.id" class="flex items-center gap-3 py-2.5">
-              <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-base-200 text-xs font-bold">{{ i + 1 }}</span>
-              <span class="min-w-0 flex-1">
-                <a :href="titleLink(r.title.id)" class="link-hover link font-semibold">{{ r.title.title }}</a>
-                <span class="block truncate text-xs text-base-content/60">{{ r.title.year }} · {{ fmt.kind(r.title) }} · {{ r.entry.mentions }} mentions</span>
-              </span>
-              <span class="badge badge-outline border-base-300 font-mono text-xs" :style="{ color: polarityColor(r.entry.sentiment) }">{{ fmt.signed(r.entry.sentiment) }}</span>
-              <a :href="titleLink(r.title.id)" class="btn btn-ghost btn-xs rounded-full" :aria-label="'Open ' + r.title.title">→</a>
-            </li>
-          </ul>
-          <p v-if="!aspectRecs.length" class="text-sm text-base-content/60">No title has enough mentions for this aspect yet.</p>
-          <a href="aspects.html" class="link mt-3 text-sm">Open the aspect explorer →</a>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <site-footer></site-footer>
-
-  <!-- section dots + floating next control -->
-  <nav id="dots" aria-label="Page sections" class="fixed right-4 top-1/2 z-30 hidden -translate-y-1/2 flex-col items-center gap-1.5 min-[700px]:flex">
-    <button v-for="s in sections" :key="'dot-' + s.id" type="button" class="btn btn-circle btn-xs border-0 bg-transparent p-0"
-            :aria-label="'Go to ' + s.label" :aria-current="activeId === s.id ? 'true' : null" @click="go(s.id)">
-      <span class="block rounded-full" :class="activeId === s.id ? 'h-3 w-3 bg-primary' : 'h-2.5 w-2.5 border-2 border-base-content/40 bg-transparent'"></span>
-    </button>
-  </nav>
-  <button id="next" type="button" class="btn btn-primary btn-sm fixed bottom-5 left-1/2 z-30 -translate-x-1/2 rounded-full shadow-lg" @click="go(nextTarget.id)">{{ nextTarget.label }}</button>
+    <form method="dialog" class="modal-backdrop"><button aria-label="Close quick look">close</button></form>
+  </dialog>
 </div>
-
-<!-- ============================== QUICK-LOOK DIALOG ============================== -->
-<dialog id="dlg" ref="dlg" class="modal" aria-label="Title quick look" @close="onDialogClose">
-  <div v-if="dialogTitle" class="modal-box max-w-md overflow-hidden rounded-2xl border border-base-300 bg-base-100 p-0">
-    <div class="dp flex aspect-video items-end p-4" :style="gradientStyle(dialogTitle.cluster_id)">
-      <h2 id="dt" class="m-0 max-w-none text-3xl font-extrabold leading-[1.02] tracking-[-0.03em]">{{ dialogTitle.title }}</h2>
-    </div>
-    <div class="p-5">
-      <p class="mb-1"><b>{{ dialogTitle.year }}</b> · {{ fmt.kind(dialogTitle) }}</p>
-      <p class="mb-1 text-sm text-base-content/70">Rated {{ fmt.rating(dialogTitle.avg_rating) }} from {{ fmt.num(dialogTitle.review_count) }} review{{ dialogTitle.review_count === 1 ? '' : 's' }} in the corpus.</p>
-      <p class="mb-4 text-sm">Grouped under <b :style="{ color: clusterColor(dialogTitle.cluster_id) }">{{ clusterLabel(dialogTitle.cluster_id).toLowerCase() }}</b>.</p>
-      <a :href="titleLink(dialogTitle.id)" class="btn btn-primary w-full rounded-full">Open full page →</a>
-      <form method="dialog" class="mt-2 text-center">
-        <button class="btn btn-ghost btn-sm rounded-full">Close</button>
-      </form>
-    </div>
-  </div>
-  <form method="dialog" class="modal-backdrop"><button aria-label="Close quick look">close</button></form>
-</dialog>
 
 <script src="https://unpkg.com/vue@3.5.13/dist/vue.global.prod.js"></script>
 <script src="data.js"></script>
 <script src="common.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-zoom@3.0.2/dist/chartjs-plugin-zoom.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.2.0/dist/chartjs-plugin-datalabels.min.js"></script>
 <script>
 (function () {
   'use strict';
-  var DESKTOP_C = [[170, 175], [500, 175], [830, 175], [170, 445], [500, 445], [830, 445]];
-  var MOBILE_C = [[170, 170], [430, 170], [170, 430], [430, 430], [170, 690], [430, 690]];
-  var initial = window.SITE_DATA || {};
-  var initTitles = initial.titles || [];
-  var initAspects = (initial.aspects || []).slice().sort(function (a, b) { return (b.mentions || 0) - (a.mentions || 0); });
+  var MAX_ZOOM = 4;
+  // chartjs-plugin-zoom's chart.zoom(amount) shrinks the range to (2 - amount)x, so these
+  // give exact 1.4x in / 1.4x out steps (two clicks ≈ 1.96x, four ≈ 3.84x).
+  var ZOOM_IN = 2 - 1 / 1.4;
+  var ZOOM_OUT = 2 - 1.4;
+  var FONT = '"Bricolage Grotesque", system-ui, sans-serif';
+  var labelsRegistered = false;
+
+  function prefersReducedMotion() {
+    try { return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); } catch (e) { return false; }
+  }
+
+  /* Fit the MDS point cloud into the canvas without stretching it (equal px per unit on both axes),
+   * leaving room for bubble radii, cluster labels above each cluster and the hint text below. */
+  function fitRanges(points, width, height, mobile) {
+    var xMin = Infinity, xMax = -Infinity, yMin = Infinity, yMax = -Infinity;
+    for (var i = 0; i < points.length; i++) {
+      var p = points[i];
+      if (!isFinite(p.x) || !isFinite(p.y)) continue;
+      if (p.x < xMin) xMin = p.x;
+      if (p.x > xMax) xMax = p.x;
+      if (p.y < yMin) yMin = p.y;
+      if (p.y > yMax) yMax = p.y;
+    }
+    if (!isFinite(xMin)) { xMin = -1; xMax = 1; yMin = -1; yMax = 1; }
+    var W = Math.max(120, Number(width) || 320);
+    var H = Math.max(120, Number(height) || 300);
+    var padX = 30;
+    var padTop = mobile ? 50 : 56;
+    var padBottom = mobile ? 52 : 56;
+    var spanXData = Math.max(0.6, xMax - xMin);
+    var spanYData = Math.max(0.6, yMax - yMin);
+    var scale = Math.min(Math.max(30, W - padX * 2) / spanXData, Math.max(30, H - padTop - padBottom) / spanYData);
+    var spanX = W / scale;
+    var spanY = H / scale;
+    var cx = (xMin + xMax) / 2;
+    var cy = (yMin + yMax) / 2;
+    return { xMin: cx - spanX / 2, xMax: cx + spanX / 2, yMin: cy - spanY / 2, yMax: cy + spanY / 2, spanX: spanX, spanY: spanY };
+  }
 
   App.boot({
     data: function () {
       return {
         query: '',
         clusterFilter: -1,
+        activeMethod: 'tfidf',
         selectedId: null,
         mobile: window.innerWidth < 700,
-        tip: { show: false, x: 0, y: 0, text: '' },
-        activeId: 's0',
-        pickTitleId: initTitles.length ? initTitles[0].id : '',
-        pickAspect: initAspects.length ? initAspects[0].canonical : '',
-        sections: [
-          { id: 's0', label: 'Atlas hero', short: 'Atlas' },
-          { id: 's1', label: 'All titles', short: 'All titles' },
-          { id: 'n1', label: 'What viewers love', short: 'What viewers love' },
-          { id: 'n2', label: 'Who reviews', short: 'Who reviews' },
-          { id: 'n3', label: 'Phrases they keep repeating', short: 'Phrases' },
-          { id: 'n4', label: 'Pick what to watch tonight', short: 'Pick a watch' }
-        ]
+        zoomed: false,
+        chartReady: false,
+        chartZoomable: false,
+        chartFailed: false
       };
     },
     computed: {
-      titles: function () { return this.DATA.titles || []; },
-      dataTitleCount: function () { return this.titles.length; },
-      viewBox: function () { return this.mobile ? '0 0 600 820' : '0 0 1000 600'; },
-      anchors: function () {
-        var C = this.mobile ? MOBILE_C : DESKTOP_C;
-        return this.clusters.slice(0, C.length).map(function (cl, i) {
-          return { id: cl.id, label: cl.label, x: C[i][0], y: C[i][1] - (this.mobile ? 108 : 112) };
-        }, this);
+      allTitles: function () { return this.DATA.titles || []; },
+      /* Episodes are nested inside their parent TV series page instead of being
+       * presented as standalone titles on the map and grid. */
+      episodesNested: function () {
+        return this.allTitles.filter(function (t) { return !!t.is_episode; });
       },
-      bubbles: function () {
-        var C = this.mobile ? MOBILE_C : DESKTOP_C;
-        var pos = {};
-        this.clusters.forEach(function (cl, i) { pos[cl.id] = C[i % C.length]; });
-        var order = {};
-        ((this.sim && this.sim.coords) || []).forEach(function (c, i) { order[c.id] = i; });
-        var sorted = this.titles.slice().sort(function (a, b) {
-          var oa = order[a.id] === undefined ? 1e9 : order[a.id];
-          var ob = order[b.id] === undefined ? 1e9 : order[b.id];
-          return oa - ob || String(a.id).localeCompare(String(b.id));
-        });
-        var counts = {};
-        var maxReviews = 1;
-        sorted.forEach(function (t) { if ((t.review_count || 0) > maxReviews) maxReviews = t.review_count; });
-        var m = this.mobile;
+      titles: function () {
+        return this.allTitles.filter(function (t) { return !t.is_episode; });
+      },
+      /* ---- Map method tabs (TF-IDF default, LSA / SVD, XLM-RoBERTa) ---- */
+      mapMethods: function () {
+        var methods = (this.sim && this.sim.methods) || {};
+        var order = ['tfidf', 'lsa_svd', 'xlm_roberta'];
         var out = [];
-        sorted.forEach(function (t) {
-          var cid = t.cluster_id;
-          var anchor = pos[cid] || [m ? 300 : 500, m ? 410 : 300];
-          var n = counts[cid] || 0;
-          counts[cid] = n + 1;
-          var ring = (m ? 38 : 33) * Math.sqrt(n + 0.4);
-          var a = n * 2.4 + Number(cid);
-          var r = (m ? 10 : 7.5) + 14 * Math.sqrt((t.review_count || 0) / maxReviews);
+        order.forEach(function (id) { if (methods[id]) out.push(methods[id]); });
+        Object.keys(methods).forEach(function (id) { if (order.indexOf(id) === -1) out.push(methods[id]); });
+        if (!out.length) {
+          // Fallback for the mock fixture / older exports with a single projection.
           out.push({
-            id: t.id, title: t.title, cluster_id: cid, count: t.review_count || 0,
-            x: anchor[0] + ring * Math.cos(a), y: anchor[1] + ring * Math.sin(a), r: r,
-            aria: t.title + ', ' + fmt.kind(t) + ', ' + t.year + ', rated ' + fmt.rating(t.avg_rating) + ' from ' + (t.review_count || 0) + ' reviews'
+            id: 'tfidf',
+            label: 'TF-IDF',
+            description: '',
+            coords: (this.sim && this.sim.coords) || [],
+            clusters: (this.sim && this.sim.clusters) || []
           });
+        }
+        return out;
+      },
+      activeMethodMeta: function () {
+        var list = this.mapMethods;
+        for (var i = 0; i < list.length; i++) {
+          if (list[i].id === this.activeMethod) return list[i];
+        }
+        return list[0] || { id: 'tfidf', label: 'TF-IDF', description: '', coords: [], clusters: [] };
+      },
+      activeCoords: function () {
+        return (this.activeMethodMeta && this.activeMethodMeta.coords) || [];
+      },
+      /* The active method's clusters override the mixin defaults on this page
+       * (title.html keeps using the baseline TF-IDF clusters). */
+      clusters: function () {
+        var list = (this.activeMethodMeta && this.activeMethodMeta.clusters) || [];
+        return list.slice().sort(function (a, b) { return Number(a.id) - Number(b.id); });
+      },
+      clusterIndex: function () {
+        var map = {};
+        var list = this.clusters;
+        for (var i = 0; i < list.length; i++) map[Number(list[i].id)] = list[i];
+        return map;
+      },
+      titleClusters: function () {
+        var map = {};
+        var coords = this.activeCoords;
+        for (var i = 0; i < coords.length; i++) map[coords[i].id] = Number(coords[i].cluster) || 0;
+        var titles = this.titles;
+        for (var j = 0; j < titles.length; j++) {
+          if (map[titles[j].id] === undefined) map[titles[j].id] = Number(titles[j].cluster_id) || 0;
+        }
+        return map;
+      },
+      /* One bubble per title, at its real MDS coordinates for the active method.
+       * Radius is in pixels so bubbles keep their size while zooming. */
+      bubbles: function () {
+        var m = this.mobile;
+        var coords = {};
+        this.activeCoords.forEach(function (c) { coords[c.id] = c; });
+        var titles = this.titles;
+        var titleClusters = this.titleClusters;
+        var maxReviews = 1;
+        titles.forEach(function (t) {
+          var n = Number(t.review_count) || 0;
+          if (n > maxReviews) maxReviews = n;
+        });
+        // Cluster centroids of the available coords: fallback anchor for any title missing a coordinate.
+        var sum = {}, count = {};
+        titles.forEach(function (t) {
+          var c = coords[t.id];
+          if (!c) return;
+          var k = Number(titleClusters[t.id]) || 0;
+          if (!sum[k]) { sum[k] = [0, 0]; count[k] = 0; }
+          sum[k][0] += Number(c.x) || 0;
+          sum[k][1] += Number(c.y) || 0;
+          count[k] += 1;
+        });
+        var seed = {};
+        var out = titles.map(function (t) {
+          var c = coords[t.id];
+          var cid = Number(titleClusters[t.id]) || 0;
+          var n = Number(t.review_count) || 0;
+          var x, y;
+          if (c) {
+            x = Number(c.x) || 0;
+            y = Number(c.y) || 0;
+          } else {
+            var k = seed[cid] || 0;
+            seed[cid] = k + 1;
+            var base = count[cid] ? [sum[cid][0] / count[cid], sum[cid][1] / count[cid]] : [0, 0];
+            var a = k * 2.1 + cid;
+            x = base[0] + 0.4 * Math.cos(a);
+            y = base[1] + 0.4 * Math.sin(a);
+          }
+          var r = (7 + 13 * Math.sqrt(n / maxReviews)) * (m ? 0.85 : 1);
+          return {
+            id: t.id, title: t.title, cluster_id: cid, count: n,
+            avg_rating: t.avg_rating, year: t.year, type: t.type,
+            x: x, y: y, r: Math.round(r * 10) / 10,
+            aria: t.title + ', ' + fmt.kind(t) + ', ' + t.year + ', rated ' + fmt.rating(t.avg_rating) + ' from ' + n + ' review' + (n === 1 ? '' : 's')
+          };
+        });
+        out.sort(function (a, b) {
+          return (a.cluster_id - b.cluster_id) || String(a.title).localeCompare(String(b.title));
         });
         return out;
+      },
+      /* Cluster labels: one anchor per cluster, x = mean x, y = topmost member, gap = bubble radius + padding. */
+      clusterLabels: function () {
+        var self = this;
+        var groups = {};
+        this.bubbles.forEach(function (b) {
+          var k = String(b.cluster_id);
+          (groups[k] = groups[k] || []).push(b);
+        });
+        return Object.keys(groups).sort(function (a, b) { return Number(a) - Number(b); }).map(function (k) {
+          var pts = groups[k];
+          var sx = 0, topY = -Infinity, topR = 14;
+          pts.forEach(function (p) {
+            sx += p.x;
+            if (p.y > topY) { topY = p.y; topR = p.r; }
+          });
+          return {
+            x: sx / pts.length, y: topY, gap: Math.round(topR + 7),
+            label: self.clusterLabel(pts[0].cluster_id),
+            color: self.clusterColor(pts[0].cluster_id),
+            cluster_id: pts[0].cluster_id
+          };
+        });
+      },
+      focusBubbles: function () {
+        var self = this;
+        return this.bubbles.filter(function (b) { return !self.dimmed(b); });
       },
       hits: function () {
         var q = this.query.trim().toLowerCase();
         var cf = this.clusterFilter;
+        var titleClusters = this.titleClusters;
         var list = this.titles.filter(function (t) {
-          if (cf >= 0 && Number(t.cluster_id) !== Number(cf)) return false;
+          if (cf >= 0 && Number(titleClusters[t.id]) !== Number(cf)) return false;
           if (q && String(t.title || '').toLowerCase().indexOf(q) === -1) return false;
           return true;
         });
@@ -437,118 +473,40 @@
         if (!this.query.trim()) return null;
         return this.hits.length ? this.hits[0] : null;
       },
-      gridHeading: function () {
-        if (this.query.trim() || this.clusterFilter >= 0) {
-          return this.hits.length + ' title' + (this.hits.length === 1 ? '' : 's') + ' match';
-        }
-        return 'All ' + this.titles.length + ' titles';
-      },
       dialogTitle: function () {
         return this.selectedId ? (this.titleIndex[this.selectedId] || null) : null;
-      },
-      aspectsSorted: function () {
-        return (this.DATA.aspects || []).slice().sort(function (a, b) { return (a.sentiment || 0) - (b.sentiment || 0); });
-      },
-      aspectsByMentions: function () {
-        return (this.DATA.aspects || []).slice().sort(function (a, b) { return (b.mentions || 0) - (a.mentions || 0); });
-      },
-      topAspect: function () { return this.aspectsByMentions[0] || null; },
-      mostContested: function () {
-        var list = this.aspectsByMentions.filter(function (a) { return (a.mentions || 0) > 0; });
-        list.sort(function (a, b) { return (b.neg || 0) - (a.neg || 0); });
-        return list[0] || null;
-      },
-      themesByWeight: function () {
-        return (this.DATA.themes || []).slice().sort(function (a, b) { return (b.weight || 0) - (a.weight || 0); });
-      },
-      segmentStats: function () {
-        var titles = this.titles;
-        var totalReviews = titles.reduce(function (s, t) { return s + (t.review_count || 0); }, 0) || 1;
-        return (this.DATA.segments || []).map(function (seg, i) {
-          var share = 0;
-          titles.forEach(function (t) {
-            (t.audience_mix || []).forEach(function (m) {
-              if (m.segment_id === seg.id) share += (m.share || 0) * (t.review_count || 0);
-            });
-          });
-          return {
-            id: seg.id, label: seg.label, description: seg.description, size: seg.size,
-            top_terms: seg.top_terms || [], colorIndex: i, reviewShare: share / totalReviews
-          };
-        });
-      },
-      langStats: function () {
-        var langs = (this.corpus && this.corpus.languages) || {};
-        var total = Object.keys(langs).reduce(function (s, k) { return s + (Number(langs[k]) || 0); }, 0) || 1;
-        return ['en', 'ur-roman', 'mixed', 'ur-arabic'].map(function (k) {
-          var c = Number(langs[k]) || 0;
-          return { key: k, label: fmt.lang(k), count: c, pct: c / total * 100 };
-        });
-      },
-      phraseCloud: function () {
-        var map = {};
-        this.titles.forEach(function (t) {
-          var w = 1 + Math.log(1 + (t.review_count || 0));
-          (t.phrases || []).forEach(function (p) {
-            if (!p || !p.term) return;
-            var e = map[p.term] || (map[p.term] = { term: p.term, weight: 0, polSum: 0, n: 0 });
-            e.weight += w;
-            e.polSum += (Number(p.polarity) || 0) * w;
-            e.n += 1;
-          });
-        });
-        var list = Object.keys(map).map(function (k) {
-          var e = map[k];
-          return { term: e.term, weight: e.weight, polarity: e.weight ? e.polSum / e.weight : 0, n: e.n };
-        });
-        list.sort(function (a, b) { return b.weight - a.weight || Math.abs(b.polarity) - Math.abs(a.polarity) || a.term.localeCompare(b.term); });
-        return list.slice(0, 42);
-      },
-      cloudMax: function () {
-        return this.phraseCloud.reduce(function (m, p) { return Math.max(m, p.weight); }, 0) || 1;
-      },
-      cloudMin: function () {
-        return this.phraseCloud.reduce(function (m, p) { return Math.min(m, p.weight); }, Infinity) === Infinity ? 0 : this.phraseCloud.reduce(function (m, p) { return Math.min(m, p.weight); }, Infinity);
-      },
-      pickTitle: function () { return this.titleIndex[this.pickTitleId] || this.titles[0] || null; },
-      titleRecs: function () {
-        var self = this;
-        var t = this.pickTitle;
-        if (!t) return [];
-        return (t.similar_to || []).map(function (s) {
-          var other = self.titleIndex[s.id];
-          return other ? { title: other, score: s.score, same: other.cluster_id === t.cluster_id } : null;
-        }).filter(Boolean).slice(0, 5);
-      },
-      aspectRecs: function () {
-        var aspect = this.pickAspect;
-        var out = [];
-        this.titles.forEach(function (t) {
-          var entry = (t.aspects || []).filter(function (a) { return a.canonical === aspect; })[0];
-          if (entry && (entry.mentions || 0) >= 3) out.push({ title: t, entry: entry });
-        });
-        out.sort(function (a, b) {
-          return (b.entry.sentiment || 0) - (a.entry.sentiment || 0) ||
-            (b.entry.mentions || 0) - (a.entry.mentions || 0) ||
-            String(a.title.title).localeCompare(String(b.title.title));
-        });
-        return out.slice(0, 5);
-      },
-      nextTarget: function () {
-        var idx = -1;
-        this.sections.forEach(function (s, i) { if (s.id === this.activeId) idx = i; }, this);
-        if (idx < 0) return { id: this.sections[0].id, label: 'Start ↓' };
-        if (idx >= this.sections.length - 1) return { id: this.sections[0].id, label: 'Back to top ↑' };
-        return { id: this.sections[idx + 1].id, label: 'Next: ' + this.sections[idx + 1].short + ' ↓' };
+      }
+    },
+    watch: {
+      query: function () { this.refreshStyles(); },
+      clusterFilter: function () { this.refreshStyles(); },
+      selectedId: function () { this.refreshStyles(); },
+      activeMethod: function () {
+        this.clusterFilter = -1;
+        this.scheduleRebuild(0);
       }
     },
     methods: {
       setCluster: function (id) {
         this.clusterFilter = (this.clusterFilter === id && id >= 0) ? -1 : id;
       },
-      resetFilters: function () {
-        this.query = '';
-        this.clusterFilter = -1;
+      setMethod: function (id) {
+        if (this.activeMethod === id) return;
+        this.activeMethod = id;
+      },
+      cycleMethod: function (delta) {
+        var list = this.mapMethods;
+        if (!list.length) return;
+        var idx = 0;
+        for (var i = 0; i < list.length; i++) {
+          if (list[i].id === this.activeMethod) idx = i;
+        }
+        var next = (idx + delta + list.length) % list.length;
+        this.setMethod(list[next].id);
+      },
+      clusterOf: function (id) {
+        var v = this.titleClusters[id];
+        return v === undefined ? 0 : v;
       },
       dimmed: function (b) {
         if (this.clusterFilter >= 0 && Number(b.cluster_id) !== Number(this.clusterFilter)) return true;
@@ -556,28 +514,8 @@
         if (q && String(b.title).toLowerCase().indexOf(q) === -1) return true;
         return false;
       },
-      onBubbleMove: function (ev, b) {
-        var el = this.$refs.atlas;
-        if (!el) return;
-        var rect = el.getBoundingClientRect();
-        var x = ev.clientX - rect.left + 14;
-        var y = ev.clientY - rect.top - 10;
-        if (x > rect.width - 190) x = Math.max(4, ev.clientX - rect.left - 190);
-        this.tip = { show: true, x: x, y: y, text: b.title + ' · ' + fmt.rating(b.avg_rating) + ' · ' + b.count + ' reviews' };
-      },
-      onBubbleFocus: function (b) {
-        var el = this.$refs.atlas;
-        if (!el) return;
-        var rect = el.getBoundingClientRect();
-        var W = this.mobile ? 600 : 1000;
-        var H = this.mobile ? 820 : 600;
-        var x = Math.min(Math.max(4, rect.width - 190), Math.max(4, b.x / W * rect.width + 12));
-        var y = Math.max(4, b.y / H * rect.height - 28);
-        this.tip = { show: true, x: x, y: y, text: b.title + ' · ' + fmt.rating(b.avg_rating) + ' · ' + b.count + ' reviews' };
-      },
       openDialog: function (id) {
         var self = this;
-        this.tip.show = false;
         this.selectedId = id;
         this.$nextTick(function () {
           var d = self.$refs.dlg;
@@ -587,220 +525,321 @@
       openBest: function () {
         if (this.bestMatch) this.openDialog(this.bestMatch.id);
       },
+      clearFilters: function () {
+        this.query = '';
+        this.clusterFilter = -1;
+      },
       onDialogClose: function () {
         this.selectedId = null;
       },
-      go: function (id) {
-        var el = document.getElementById(id);
-        if (el) el.scrollIntoView({ behavior: (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) ? 'auto' : 'smooth', block: 'start' });
+
+      /* ---- Bubble + cluster-label styling (theme-aware, recomputed in place) ---- */
+      bubbleFill: function (p) {
+        return App.hexA(this.clusterColor(p.cluster_id), this.dimmed(p) ? 0.12 : 0.85);
       },
-      buildCharts: function () {
+      bubbleStroke: function (p) {
+        var c = App.colors();
+        return this.selectedId === p.id ? c.text : c.panel;
+      },
+      bubbleStrokeWidth: function (p) {
+        return this.selectedId === p.id ? 5 : 2;
+      },
+      refreshStyles: function () {
+        var chart = this._chart;
+        if (!chart || !chart.data) return;
+        var datasets = chart.data.datasets || [];
+        for (var d = 0; d < datasets.length; d++) {
+          var ds = datasets[d];
+          if (ds.isLabels) continue;
+          var bg = [], bc = [], bw = [];
+          for (var i = 0; i < ds.data.length; i++) {
+            var p = ds.data[i];
+            bg.push(this.bubbleFill(p));
+            bc.push(this.bubbleStroke(p));
+            bw.push(this.bubbleStrokeWidth(p));
+          }
+          ds.backgroundColor = bg;
+          ds.borderColor = bc;
+          ds.borderWidth = bw;
+          ds.hoverBackgroundColor = bg;
+          ds.hoverBorderColor = bc;
+          ds.hoverBorderWidth = bw;
+        }
+        chart.update('none');
+      },
+
+      /* ---- Zoom / pan ---- */
+      syncZoom: function () {
+        var chart = this._chart;
+        if (!chart || typeof chart.isZoomedOrPanned !== 'function') { this.zoomed = false; return; }
+        try { this.zoomed = !!chart.isZoomedOrPanned(); } catch (e) { this.zoomed = false; }
+      },
+      zoomIn: function () { this.zoomBy(ZOOM_IN); },
+      zoomOut: function () { this.zoomBy(ZOOM_OUT); },
+      zoomBy: function (factor) {
+        var chart = this._chart;
+        if (!chart || typeof chart.zoom !== 'function') return;
+        chart.zoom(factor, 'none');
+        this.syncZoom();
+      },
+      resetZoom: function () {
+        var chart = this._chart;
+        if (!chart || typeof chart.resetZoom !== 'function') return;
+        chart.resetZoom('none');
+        this.syncZoom();
+      },
+      onChartClick: function (elements, chart) {
+        var list = elements || [];
+        for (var i = 0; i < list.length; i++) {
+          var it = list[i];
+          var ds = chart && chart.data && chart.data.datasets[it.datasetIndex];
+          if (!ds || ds.isLabels) continue;
+          var p = ds.data && ds.data[it.index];
+          if (p && p.id) { this.openDialog(p.id); return; }
+        }
+      },
+
+      /* ---- Chart.js lifecycle (kept out of App.chart() so a rebuild can fit the canvas) ---- */
+      scheduleRebuild: function (delay) {
         var self = this;
+        if (this._resizeTimer) clearTimeout(this._resizeTimer);
+        this._resizeTimer = setTimeout(function () {
+          self._resizeTimer = null;
+          self.createChart();
+        }, delay === undefined ? 120 : delay);
+      },
+      destroyChart: function () {
+        if (this._chart) {
+          try { this._chart.destroy(); } catch (e) { /* ignore */ }
+        }
+        this._chart = null;
+        this.chartReady = false;
+        this.chartZoomable = false;
+        this.zoomed = false;
+      },
+      createChart: function () {
+        this.destroyChart();
+        var self = this;
+        var canvas = this.$refs.map;
+        var host = this.$refs.mapWrap;
+        var Lib = window.Chart;
+        if (!canvas || !host) return;
+        if (typeof Lib === 'undefined') { this.chartFailed = true; return; }
+        if (window.ChartDataLabels && !labelsRegistered) {
+          try { Lib.register(window.ChartDataLabels); labelsRegistered = true; } catch (e) { /* labels are optional */ }
+        }
+        this.chartFailed = false;
 
-        App.chart('ch-aspects', function () {
-          var c = App.colors();
-          var rows = self.aspectsSorted;
-          return {
-            type: 'bar',
-            data: {
-              labels: rows.map(function (r) { return fmt.aspect(r.canonical); }),
-              datasets: [{
-                label: 'Sentiment',
-                data: rows.map(function (r) { return r.sentiment; }),
-                backgroundColor: rows.map(function (r) { return r.sentiment >= 0 ? App.hexA(c.pos, 0.85) : App.hexA(c.neg, 0.85); }),
-                borderRadius: 4,
-                barThickness: self.mobile ? 13 : 16
-              }]
-            },
-            options: {
-              indexAxis: 'y',
-              plugins: {
-                legend: { display: false },
-                tooltip: Object.assign(App.tooltipStyle(), {
-                  callbacks: {
-                    label: function (ctx) {
-                      var r = rows[ctx.dataIndex];
-                      return ' ' + fmt.signed(r.sentiment) + ' sentiment · ' + fmt.num(r.mentions) + ' mentions';
-                    }
-                  }
-                })
-              },
-              scales: {
-                x: { min: -1, max: 1, grid: { color: c.grid }, ticks: { color: c.muted, stepSize: 0.5, callback: function (v) { return (v > 0 ? '+' : '') + v; } } },
-                y: { grid: { display: false }, ticks: { color: c.text, font: { weight: '600' } } }
-              }
-            }
-          };
+        var mobile = this.mobile;
+        var reduced = prefersReducedMotion();
+        var c = App.colors();
+        var fit = fitRanges(this.bubbles, host.clientWidth, host.clientHeight, mobile);
+
+        // One bubble dataset per cluster (layout follows the real MDS coordinates in similarity.coords).
+        var groups = {};
+        this.bubbles.forEach(function (b) {
+          var k = String(b.cluster_id);
+          (groups[k] = groups[k] || []).push(b);
         });
-
-        App.chart('ch-themes', function () {
-          var c = App.colors();
-          var desc = self.themesByWeight;
-          var rows = desc.slice().reverse();
-          return {
-            type: 'bar',
-            data: {
-              labels: rows.map(function (r) { return r.label; }),
-              datasets: [{
-                label: 'Average weight',
-                data: rows.map(function (r) { return Math.round((r.weight || 0) * 1000) / 10; }),
-                backgroundColor: rows.map(function (r) {
-                  var idx = desc.indexOf(r);
-                  return App.hexA(c.clusters[idx % 6], 0.85);
-                }),
-                borderRadius: 4,
-                barThickness: 15
-              }]
-            },
-            options: {
-              indexAxis: 'y',
-              plugins: {
-                legend: { display: false },
-                tooltip: Object.assign(App.tooltipStyle(), {
-                  callbacks: {
-                    label: function (ctx) {
-                      var r = rows[ctx.dataIndex];
-                      return ' ' + ctx.parsed.x.toFixed(1) + '% average weight · ' + (r.title_count || 0) + ' titles';
-                    }
-                  }
-                })
-              },
-              scales: {
-                x: { beginAtZero: true, grid: { color: c.grid }, ticks: { color: c.muted, callback: function (v) { return v + '%'; } } },
-                y: { grid: { display: false }, ticks: { color: c.text, font: { weight: '600' } } }
-              }
-            }
-          };
-        });
-
-        App.chart('ch-segments', function () {
-          var c = App.colors();
-          var rows = self.segmentStats;
-          return {
-            type: 'doughnut',
-            data: {
-              labels: rows.map(function (r) { return r.label; }),
-              datasets: [{
-                data: rows.map(function (r) { return Math.round(r.reviewShare * 1000) / 10; }),
-                backgroundColor: rows.map(function (r) { return c.clusters[r.colorIndex % 5]; }),
-                borderColor: c.panel,
-                borderWidth: 2,
-                hoverOffset: 5
-              }]
-            },
-            options: {
-              cutout: '58%',
-              plugins: {
-                legend: Object.assign({ position: 'bottom' }, App.legendStyle()),
-                tooltip: Object.assign(App.tooltipStyle(), {
-                  callbacks: {
-                    label: function (ctx) { return ' ' + ctx.label + ': ' + ctx.parsed + '% of reviews'; }
-                  }
-                })
-              }
-            }
-          };
-        });
-
-        App.chart('ch-sources', function () {
-          var c = App.colors();
-          var s = (self.corpus && self.corpus.sources) || {};
-          var vals = [Number(s.imdb) || 0, Number(s.letterboxd) || 0];
-          return {
-            type: 'doughnut',
-            data: {
-              labels: ['IMDb', 'Letterboxd'],
-              datasets: [{
-                data: vals,
-                backgroundColor: [c.clusters[1], c.clusters[4]],
-                borderColor: c.panel,
-                borderWidth: 2,
-                hoverOffset: 5
-              }]
-            },
-            options: {
-              cutout: '62%',
-              plugins: {
-                legend: Object.assign({ position: 'bottom' }, App.legendStyle()),
-                tooltip: Object.assign(App.tooltipStyle(), {
-                  callbacks: {
-                    label: function (ctx) {
-                      var total = vals[0] + vals[1] || 1;
-                      return ' ' + ctx.label + ': ' + fmt.num(ctx.parsed) + ' (' + Math.round(ctx.parsed / total * 100) + '%)';
-                    }
-                  }
-                })
-              }
-            }
-          };
-        });
-
-        App.chart('ch-ratings', function () {
-          var c = App.colors();
-          var bins = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
-          (self.DATA.reviews || []).forEach(function (r) {
-            var v = Math.floor(Number(r.rating) || 0);
-            bins[Math.min(9, Math.max(0, v))] += 1;
+        var datasets = Object.keys(groups).sort(function (a, b) { return Number(a) - Number(b); }).map(function (k) {
+          var pts = groups[k];
+          var bg = [], bc = [], bw = [];
+          pts.forEach(function (p) {
+            bg.push(self.bubbleFill(p));
+            bc.push(self.bubbleStroke(p));
+            bw.push(self.bubbleStrokeWidth(p));
           });
-          var labels = bins.map(function (_, i) { return i + '–' + (i + 1); });
           return {
-            type: 'bar',
-            data: {
-              labels: labels,
-              datasets: [{
-                label: 'Reviews',
-                data: bins,
-                backgroundColor: App.hexA(c.pos, 0.82),
-                borderRadius: 4,
-                barPercentage: 0.82,
-                categoryPercentage: 0.86
-              }]
-            },
-            options: {
-              plugins: {
-                legend: { display: false },
-                tooltip: Object.assign(App.tooltipStyle(), {
-                  callbacks: {
-                    title: function (items) { return items.length ? items[0].label + ' rating' : ''; },
-                    label: function (ctx) { return ' ' + fmt.num(ctx.parsed.y) + ' reviews'; }
-                  }
-                })
-              },
-              scales: {
-                x: { grid: { display: false }, ticks: { color: c.muted, maxRotation: 0, autoSkip: true } },
-                y: { beginAtZero: true, grid: { color: c.grid }, ticks: { color: c.muted, precision: 0 } }
-              }
-            }
+            type: 'bubble',
+            label: self.clusterLabel(pts[0].cluster_id),
+            isLabels: false,
+            data: pts,
+            hoverRadius: 2,
+            backgroundColor: bg,
+            borderColor: bc,
+            borderWidth: bw,
+            hoverBackgroundColor: bg,
+            hoverBorderColor: bc,
+            hoverBorderWidth: bw
           };
         });
+
+        // Invisible scatter dataset that only carries the cluster-name pills above each cluster.
+        var labels = this.clusterLabels;
+        if (labels.length) {
+          datasets.push({
+            type: 'scatter',
+            label: 'Clusters',
+            isLabels: true,
+            data: labels,
+            showLine: false,
+            pointRadius: 0,
+            pointHoverRadius: 0,
+            pointHitRadius: 0,
+            borderWidth: 0,
+            hoverRadius: 0,
+            datalabels: {
+              display: true,
+              clip: false,
+              anchor: 'center',
+              align: 'top',
+              offset: function (ctx) {
+                var p = ctx.dataset && ctx.dataset.data[ctx.dataIndex];
+                return (p && p.gap) || 18;
+              },
+              formatter: function (value) { return (value && value.label) || ''; },
+              color: function (ctx) {
+                var p = ctx.dataset && ctx.dataset.data[ctx.dataIndex];
+                return (p && p.color) || c.text;
+              },
+              backgroundColor: App.hexA(c.panel, 0.94),
+              borderColor: function (ctx) {
+                var p = ctx.dataset && ctx.dataset.data[ctx.dataIndex];
+                return (p && p.color) || c.border;
+              },
+              borderWidth: 1,
+              borderRadius: 99,
+              padding: { top: 3, right: 7, bottom: 3, left: 7 },
+              textAlign: 'center',
+              font: { family: FONT, weight: '700', size: mobile ? 11 : 12 }
+            }
+          });
+        }
+
+        var config = {
+          type: 'bubble',
+          data: { datasets: datasets },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            animation: reduced ? false : { duration: 280 },
+            layout: { padding: 0 },
+            interaction: { mode: 'nearest', intersect: true },
+            scales: {
+              x: { type: 'linear', display: false, min: fit.xMin, max: fit.xMax, grid: { display: false }, border: { display: false } },
+              y: { type: 'linear', display: false, min: fit.yMin, max: fit.yMax, grid: { display: false }, border: { display: false } }
+            },
+            onClick: function (evt, elements, chart) { self.onChartClick(elements, chart); },
+            onHover: function (evt, elements, chart) {
+              var target = evt && evt.native && evt.native.target;
+              if (!target || !target.style) return;
+              var over = false;
+              var list = elements || [];
+              for (var i = 0; i < list.length; i++) {
+                var ds = chart && chart.data && chart.data.datasets[list[i].datasetIndex];
+                if (ds && !ds.isLabels) { over = true; break; }
+              }
+              target.style.cursor = over ? 'pointer' : 'grab';
+            },
+            plugins: {
+              legend: { display: false },
+              title: { display: false },
+              // Hide datalabels on bubble datasets; only the cluster-label dataset turns them on.
+              datalabels: { display: false },
+              tooltip: {
+                backgroundColor: c.tooltipBg,
+                titleColor: c.tooltipText,
+                bodyColor: c.tooltipText,
+                borderColor: 'rgba(0,0,0,0)',
+                borderWidth: 0,
+                padding: 10,
+                cornerRadius: 8,
+                caretSize: 5,
+                caretPadding: 8,
+                displayColors: false,
+                animation: false,
+                titleFont: { family: FONT, weight: '700', size: 12 },
+                bodyFont: { family: FONT, weight: '400', size: 11 },
+                titleMarginBottom: 4,
+                bodySpacing: 3,
+                filter: function (item) { return !(item.dataset && item.dataset.isLabels); },
+                callbacks: {
+                  title: function (items) { return items.length ? items[0].raw.title : ''; },
+                  label: function (item) {
+                    var p = item.raw;
+                    var kind = p.type === 'show' ? 'TV drama' : 'Film';
+                    return [
+                      kind + ' · ' + p.year,
+                      'Rated ' + fmt.rating(p.avg_rating) + ' from ' + fmt.num(p.count) + (p.count === 1 ? ' review' : ' reviews'),
+                      item.dataset.label
+                    ];
+                  }
+                }
+              },
+              zoom: {
+                limits: {
+                  x: { min: 'original', max: 'original', minRange: fit.spanX / MAX_ZOOM },
+                  y: { min: 'original', max: 'original', minRange: fit.spanY / MAX_ZOOM }
+                },
+                pan: {
+                  enabled: true,
+                  mode: 'xy',
+                  threshold: 6,
+                  onPanComplete: function () { self.syncZoom(); }
+                },
+                zoom: {
+                  mode: 'xy',
+                  // Plain wheel keeps scrolling the page; Ctrl+wheel (and trackpad pinch, which sends ctrlKey) zooms.
+                  wheel: { enabled: true, speed: 0.08, modifierKey: 'ctrl' },
+                  pinch: { enabled: true },
+                  drag: { enabled: false },
+                  onZoomComplete: function () { self.syncZoom(); }
+                }
+              }
+            }
+          }
+        };
+
+        try {
+          this._chart = new Lib(canvas.getContext('2d'), config);
+          this.chartReady = true;
+          this.chartZoomable = typeof this._chart.zoom === 'function' && typeof this._chart.resetZoom === 'function';
+          this.zoomed = false;
+        } catch (err) {
+          this._chart = null;
+          this.chartReady = false;
+          this.chartZoomable = false;
+          this.zoomed = false;
+          this.chartFailed = true;
+          if (window.console && console.error) console.error('Atlas chart failed', err);
+        }
       }
     },
     mounted: function () {
       var self = this;
+      this.createChart();
+
       this._onResize = function () {
         var m = window.innerWidth < 700;
         if (m !== self.mobile) self.mobile = m;
+        self.scheduleRebuild(160);
       };
       window.addEventListener('resize', this._onResize);
+      window.addEventListener('orientationchange', this._onResize);
 
-      this.$nextTick(function () {
-        self.buildCharts();
-        if ('IntersectionObserver' in window) {
-          self._io = new IntersectionObserver(function (entries) {
-            entries.forEach(function (entry) {
-              if (entry.isIntersecting) self.activeId = entry.target.id;
-            });
-          }, { rootMargin: '-45% 0px -45% 0px', threshold: 0 });
-          self.sections.forEach(function (s) {
-            var el = document.getElementById(s.id);
-            if (el) self._io.observe(el);
-          });
-        }
-      });
+      // The Tailwind Play CDN injects styles after mount, so the map wrapper can still be 0×0 when
+      // createChart() first runs. Re-fit whenever the wrapper's real size arrives or changes.
+      if (typeof ResizeObserver !== 'undefined' && this.$refs.mapWrap) {
+        this._ro = new ResizeObserver(function () {
+          // Some browser/emulation resizes arrive here without a window "resize" event, so re-check breakpoint too.
+          var m = window.innerWidth < 700;
+          if (m !== self.mobile) self.mobile = m;
+          self.scheduleRebuild(80);
+        });
+        this._ro.observe(this.$refs.mapWrap);
+      }
+
+      // Theme toggles rebuild the chart with the new daisyUI tokens (mirrors App.rebuildCharts).
+      this._onTheme = function () { self.createChart(); };
+      window.addEventListener('pr-theme', this._onTheme);
     },
     beforeUnmount: function () {
       window.removeEventListener('resize', this._onResize);
-      if (this._io) this._io.disconnect();
+      window.removeEventListener('orientationchange', this._onResize);
+      window.removeEventListener('pr-theme', this._onTheme);
+      if (this._ro) { this._ro.disconnect(); this._ro = null; }
+      if (this._resizeTimer) clearTimeout(this._resizeTimer);
+      this.destroyChart();
     }
   });
 })();

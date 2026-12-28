@@ -25,6 +25,23 @@ from pathlib import Path
 OUT = Path(__file__).resolve().parent / "data.mock.js"
 GENERATED_AT = "2026-12-20T00:00:00Z"
 
+
+def polarity_shares(pos_c: int, neu_c: int, neg_c: int) -> dict[str, float]:
+    """Normalize polarity counts into shares summing to 1.0 (matches nlp.export)."""
+    n = pos_c + neu_c + neg_c
+    if not n:
+        return {"pos": 0.0, "neu": 0.0, "neg": 0.0}
+    shares = {
+        "pos": round(pos_c / n, 3),
+        "neu": round(neu_c / n, 3),
+        "neg": round(neg_c / n, 3),
+    }
+    drift = round(1.0 - sum(shares.values()), 3)
+    if drift:
+        key = max(shares, key=shares.get)
+        shares[key] = round(max(0.0, min(1.0, shares[key] + drift)), 3)
+    return shares
+
 # --------------------------------------------------------------------------
 # Static reference vocabulary
 # --------------------------------------------------------------------------
@@ -574,18 +591,45 @@ def assemble():
         for a in ASPECT_KEYS:
             pols = pt["aspect_pols"].get(a, [])
             mentions = len(pols)
-            pos = sum(1 for p in pols if p > 0.15)
-            neg = sum(1 for p in pols if p < -0.15)
-            neu = mentions - pos - neg
+            pos_c = sum(1 for p in pols if p > 0.15)
+            neg_c = sum(1 for p in pols if p < -0.15)
+            neu_c = mentions - pos_c - neg_c
+            shares = polarity_shares(pos_c, neu_c, neg_c)
             t_aspects.append({
                 "canonical": a,
                 "mentions": mentions,
                 "sentiment": round(sum(pols) / mentions, 2) if mentions else 0.0,
-                "pos": pos,
-                "neu": neu,
-                "neg": neg,
+                "pos": shares["pos"],
+                "neu": shares["neu"],
+                "neg": shares["neg"],
+                "pos_count": pos_c,
+                "neu_count": neu_c,
+                "neg_count": neg_c,
             })
         t["aspects"] = t_aspects
+        r_xlm = rng_for("xlm-aspects", tid)
+        t_aspects_xlm = []
+        for row in t_aspects:
+            delta = r_xlm.uniform(-0.22, 0.22)
+            x = dict(row)
+            x["sentiment"] = round(clamp((row["sentiment"] or 0) + delta, -1, 1), 2)
+            n = row["mentions"]
+            pos_c, neu_c, neg_c = row["pos_count"], row["neu_count"], row["neg_count"]
+            if n:
+                if delta > 0.12 and neu_c > 0:
+                    pos_c, neu_c = pos_c + 1, neu_c - 1
+                elif delta < -0.12 and pos_c > 0:
+                    pos_c, neu_c = pos_c - 1, neu_c + 1
+                elif delta < -0.12 and neu_c > 0:
+                    neg_c, neu_c = neg_c + 1, neu_c - 1
+            shares = polarity_shares(pos_c, neu_c, neg_c)
+            x["pos"], x["neu"], x["neg"] = shares["pos"], shares["neu"], shares["neg"]
+            x["pos_count"], x["neu_count"], x["neg_count"] = pos_c, neu_c, neg_c
+            t_aspects_xlm.append(x)
+        t["aspects_by_model"] = {
+            "logreg_vader": t_aspects,
+            "xlm_roberta": t_aspects_xlm,
+        }
 
         # opinion pairs + phrases
         pairs = []
@@ -623,6 +667,23 @@ def assemble():
         top4 = normalise_weights(raw[:4])
         top4.sort(key=lambda kv: -kv[1])
         t["themes"] = [{"label": lbl, "weight": w} for lbl, w in top4]
+        # Per-model theme rows for the title-page theme tabs. Only the NMF
+        # series feeds the legacy top-level themes aggregate.
+        themes_by_model = {"nmf": t["themes"]}
+        for mid, shift in (("top2vec", 1), ("xlm_roberta", 2)):
+            rm = rng_for("themes-" + mid, tid)
+            mraw = [
+                (THEMES[k]["label"], aff[(k - shift) % len(THEMES)] + rm.random() * 0.35)
+                for k in range(len(THEMES))
+            ]
+            mraw.sort(key=lambda kv: -kv[1])
+            mtop = normalise_weights(mraw[:4])
+            mtop.sort(key=lambda kv: -kv[1])
+            themes_by_model[mid] = [{"label": lbl, "weight": w} for lbl, w in mtop]
+        if t["review_count"] < 10:
+            t["themes"] = []
+            themes_by_model = {"nmf": [], "top2vec": [], "xlm_roberta": []}
+        t["themes_by_model"] = themes_by_model
 
         # audience mix from reviewer segments
         seg_counts = pt["seg_counts"]
@@ -724,9 +785,10 @@ def assemble():
         rows = [t["aspects"][idx] for t in titles]
         mentions = sum(x["mentions"] for x in rows)
         pol_sum = sum(x["sentiment"] * x["mentions"] for x in rows if x["mentions"])
-        pos = sum(x["pos"] for x in rows)
-        neu = sum(x["neu"] for x in rows)
-        neg = sum(x["neg"] for x in rows)
+        pos_c = sum(x["pos_count"] for x in rows)
+        neu_c = sum(x["neu_count"] for x in rows)
+        neg_c = sum(x["neg_count"] for x in rows)
+        shares = polarity_shares(pos_c, neu_c, neg_c)
         op_agg = defaultdict(lambda: {"count": 0, "pol_sum": 0.0})
         for t in titles:
             for p in full_pairs[t["id"]]:
@@ -737,16 +799,39 @@ def assemble():
             ({"term": k, "count": v["count"], "polarity": round(v["pol_sum"] / v["count"], 2)} for k, v in op_agg.items()),
             key=lambda x: (-x["count"], x["term"]),
         )[:5]
+        per_model = {}
+        for mid in ("logreg_vader", "xlm_roberta"):
+            m_rows = [t["aspects_by_model"][mid][idx] for t in titles]
+            m_mentions = sum(x["mentions"] for x in m_rows)
+            m_pol_sum = sum(x["sentiment"] * x["mentions"] for x in m_rows if x["mentions"])
+            m_pos_c = sum(x["pos_count"] for x in m_rows)
+            m_neu_c = sum(x["neu_count"] for x in m_rows)
+            m_neg_c = sum(x["neg_count"] for x in m_rows)
+            m_shares = polarity_shares(m_pos_c, m_neu_c, m_neg_c)
+            per_model[mid] = {
+                "mentions": m_mentions,
+                "sentiment": round(m_pol_sum / m_mentions, 2) if m_mentions else 0.0,
+                "pos": m_shares["pos"],
+                "neu": m_shares["neu"],
+                "neg": m_shares["neg"],
+                "pos_count": m_pos_c,
+                "neu_count": m_neu_c,
+                "neg_count": m_neg_c,
+            }
         global_aspects.append({
             "id": idx + 1,
             "canonical": a,
             "aliases": ASPECT_ALIASES[a],
             "mentions": mentions,
             "sentiment": round(pol_sum / mentions, 2) if mentions else 0.0,
-            "pos": pos,
-            "neu": neu,
-            "neg": neg,
+            "pos": shares["pos"],
+            "neu": shares["neu"],
+            "neg": shares["neg"],
+            "pos_count": pos_c,
+            "neu_count": neu_c,
+            "neg_count": neg_c,
             "top_opinions": top_ops,
+            "models": per_model,
         })
 
     op_agg = {}
@@ -881,14 +966,13 @@ def assemble():
             "top_themes": [th["label"] for th in themes],
         },
         "screenshots": [
-            "index.html", "title.html?id=" + titles[0]["id"], "aspects.html", "opinions.html",
-            "segments.html", "similarity.html", "themes.html", "reviews.html", "method.html",
+            "index.html", "title.html?id=" + titles[0]["id"],
         ],
     }
 
     meta = {
         "generated_at": GENERATED_AT,
-        "schema_version": "1.1",
+        "schema_version": "1.7",
         "mock": True,
         "run_ids": {"preprocess": 1, "ngrams": 2, "aspects": 3, "absa": 4, "opinions": 5, "segments": 6, "themes": 7, "similarity": 8},
     }
@@ -898,7 +982,47 @@ def assemble():
         "corpus_stats": corpus_stats,
         "titles": titles,
         "aspects": global_aspects,
+        "aspect_models": {
+            "logreg_vader": {
+                "id": "logreg_vader",
+                "label": "VADER + LogR",
+                "method": "logreg+vader",
+                "description": "TF-IDF LogisticRegression blended with VADER compound (mock fixture).",
+            },
+            "xlm_roberta": {
+                "id": "xlm_roberta",
+                "label": "XLM-RoBERTa",
+                "method": "xlm_roberta",
+                "description": "Multilingual XLM-RoBERTa sentiment model, P(positive) − P(negative) (mock fixture).",
+            },
+        },
         "opinions": global_opinions,
+        "theme_models": {
+            "nmf": {
+                "id": "nmf",
+                "label": "NMF",
+                "method": "tfidf+nmf",
+                "description": "Per-title NMF over TF-IDF terms (mock fixture).",
+                "min_reviews": 10,
+                "n_titles": sum(1 for t in titles if t["themes_by_model"]["nmf"]),
+            },
+            "top2vec": {
+                "id": "top2vec",
+                "label": "Top2Vec",
+                "method": "top2vec+xlm-roberta",
+                "description": "Per-title Top2Vec over XLM-RoBERTa embeddings (mock fixture).",
+                "min_reviews": 10,
+                "n_titles": sum(1 for t in titles if t["themes_by_model"]["top2vec"]),
+            },
+            "xlm_roberta": {
+                "id": "xlm_roberta",
+                "label": "XLM-RoBERTa",
+                "method": "bertopic+xlm-roberta",
+                "description": "Per-title BERTopic clustering over XLM-RoBERTa embeddings (mock fixture).",
+                "min_reviews": 10,
+                "n_titles": sum(1 for t in titles if t["themes_by_model"]["xlm_roberta"]),
+            },
+        },
         "aspect_evidence": evidence,
         "segments": segments,
         "themes": themes,

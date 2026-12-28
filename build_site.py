@@ -59,6 +59,28 @@ def _close(a: float, b: float, tol: float = 0.02) -> bool:
     return abs(float(a) - float(b)) <= tol + 1e-9
 
 
+def _polarity_issue(asp: dict[str, Any]) -> str | None:
+    """Validate aspect polarity shares/counts produced by nlp.export."""
+    shares = [asp.get(k) for k in ("pos", "neu", "neg")]
+    if not all(_is_num(v) for v in shares):
+        return "pos/neu/neg must be numbers"
+    if any(float(v) < -1e-9 or float(v) > 1.0 + 1e-9 for v in shares):
+        return "pos/neu/neg must be shares between 0 and 1"
+    counts = [asp.get(k) for k in ("pos_count", "neu_count", "neg_count")]
+    if not all(isinstance(v, int) and not isinstance(v, bool) and v >= 0 for v in counts):
+        return "pos_count/neu_count/neg_count must be non-negative integers"
+    mentions = asp.get("mentions")
+    if _is_num(mentions) and sum(counts) != int(mentions):
+        return f"polarity counts sum to {sum(counts)} (expected {int(mentions)} mentions)"
+    total = sum(float(v) for v in shares)
+    if mentions == 0:
+        if total != 0:
+            return "pos/neu/neg shares must be 0 when mentions is 0"
+    elif not _close(total, 1.0, tol=0.02):
+        return f"pos/neu/neg shares sum to {total:.3f} (expected ~1.0)"
+    return None
+
+
 def parse_payload(text: str) -> dict[str, Any]:
     """Parse the ``window.SITE_DATA = {...};`` classic-script envelope."""
     stripped = text.lstrip("\ufeff").strip()
@@ -102,6 +124,49 @@ def validate_payload(payload: dict[str, Any]) -> list[str]:
             errors.append(f"meta.{k} missing")
     if not isinstance(meta.get("mock"), bool):
         errors.append("meta.mock must be a boolean")
+
+    # ---- optional per-model ABSA metadata (schema 1.5) ------------------
+    aspect_models_raw = payload.get("aspect_models")
+    aspect_model_ids: set[str] | None = None
+    if aspect_models_raw is not None:
+        if not isinstance(aspect_models_raw, dict):
+            errors.append("aspect_models must be an object")
+        else:
+            aspect_model_ids = set()
+            for mid, am in aspect_models_raw.items():
+                if not isinstance(am, dict):
+                    errors.append(f"aspect_models[{mid!r}] must be an object")
+                    continue
+                for field in ("id", "label", "method"):
+                    if field not in am:
+                        errors.append(f"aspect_models[{mid!r}].{field} missing")
+                if am.get("id") != mid:
+                    errors.append(f"aspect_models[{mid!r}].id must equal its key")
+                aspect_model_ids.add(mid)
+
+    # ---- optional per-model theme metadata (schema 1.6+, per-title in 1.7) --
+    theme_models_raw = payload.get("theme_models")
+    theme_model_ids: set[str] | None = None
+    if theme_models_raw is not None:
+        if not isinstance(theme_models_raw, dict):
+            errors.append("theme_models must be an object")
+        else:
+            theme_model_ids = set()
+            for mid, tm in theme_models_raw.items():
+                if not isinstance(tm, dict):
+                    errors.append(f"theme_models[{mid!r}] must be an object")
+                    continue
+                for field in ("id", "label", "method"):
+                    if field not in tm:
+                        errors.append(f"theme_models[{mid!r}].{field} missing")
+                if tm.get("id") != mid:
+                    errors.append(f"theme_models[{mid!r}].id must equal its key")
+                if "min_reviews" in tm and (
+                    not isinstance(tm["min_reviews"], int) or isinstance(tm["min_reviews"], bool)
+                    or tm["min_reviews"] < 1
+                ):
+                    errors.append(f"theme_models[{mid!r}].min_reviews must be a positive integer")
+                theme_model_ids.add(mid)
 
     stats = payload.get("corpus_stats") or {}
     for k in ("titles", "movies", "shows", "reviews", "reviewers", "sources",
@@ -195,11 +260,53 @@ def validate_payload(payload: dict[str, Any]) -> list[str]:
         else:
             for j, asp in enumerate(ta):
                 if not isinstance(asp, dict) or any(
-                    f not in asp for f in ("canonical", "mentions", "sentiment", "pos", "neu", "neg")
+                    f not in asp for f in (
+                        "canonical", "mentions", "sentiment", "pos", "neu", "neg",
+                        "pos_count", "neu_count", "neg_count",
+                    )
                 ):
                     errors.append(
-                        f"titles[{i}].aspects[{j}] must have canonical/mentions/sentiment/pos/neu/neg"
+                        f"titles[{i}].aspects[{j}] must have canonical/mentions/sentiment/"
+                        "pos/neu/neg/pos_count/neu_count/neg_count"
                     )
+                else:
+                    issue = _polarity_issue(asp)
+                    if issue:
+                        errors.append(f"titles[{i}].aspects[{j}] {issue}")
+
+        # optional per-model aspect rows for the ABSA model tabs
+        tabm = title.get("aspects_by_model")
+        if tabm is not None:
+            if not isinstance(tabm, dict):
+                errors.append(f"titles[{i}].aspects_by_model must be an object")
+            else:
+                for mid, rows in tabm.items():
+                    if aspect_model_ids is not None and mid not in aspect_model_ids:
+                        errors.append(
+                            f"titles[{i}].aspects_by_model[{mid!r}] is not declared in aspect_models"
+                        )
+                    if not isinstance(rows, list):
+                        errors.append(f"titles[{i}].aspects_by_model[{mid!r}] must be a list")
+                        continue
+                    for j, asp in enumerate(rows):
+                        if not isinstance(asp, dict) or any(
+                            f not in asp
+                            for f in (
+                                "canonical", "mentions", "sentiment", "pos", "neu", "neg",
+                                "pos_count", "neu_count", "neg_count",
+                            )
+                        ):
+                            errors.append(
+                                f"titles[{i}].aspects_by_model[{mid!r}][{j}] must have "
+                                "canonical/mentions/sentiment/pos/neu/neg/"
+                                "pos_count/neu_count/neg_count"
+                            )
+                        else:
+                            issue = _polarity_issue(asp)
+                            if issue:
+                                errors.append(
+                                    f"titles[{i}].aspects_by_model[{mid!r}][{j}] {issue}"
+                                )
 
         tt = title.get("themes")
         if not isinstance(tt, list):
@@ -208,6 +315,43 @@ def validate_payload(payload: dict[str, Any]) -> list[str]:
             for j, th in enumerate(tt):
                 if not isinstance(th, dict) or "label" not in th or "weight" not in th:
                     errors.append(f"titles[{i}].themes[{j}] must have label/weight")
+
+        # optional per-model theme rows for the theme model tabs
+        tbm = title.get("themes_by_model")
+        if tbm is not None:
+            if not isinstance(tbm, dict):
+                errors.append(f"titles[{i}].themes_by_model must be an object")
+            else:
+                for mid, rows in tbm.items():
+                    if theme_model_ids is not None and mid not in theme_model_ids:
+                        errors.append(
+                            f"titles[{i}].themes_by_model[{mid!r}] is not declared in theme_models"
+                        )
+                    if not isinstance(rows, list):
+                        errors.append(f"titles[{i}].themes_by_model[{mid!r}] must be a list")
+                        continue
+                    weight_sum = 0.0
+                    weights_ok = True
+                    for j, th in enumerate(rows):
+                        if not isinstance(th, dict) or "label" not in th or "weight" not in th:
+                            errors.append(
+                                f"titles[{i}].themes_by_model[{mid!r}][{j}] must have label/weight"
+                            )
+                            weights_ok = False
+                            continue
+                        w = th.get("weight")
+                        if not _is_num(w) or float(w) < -1e-9 or float(w) > 1.0 + 1e-9:
+                            errors.append(
+                                f"titles[{i}].themes_by_model[{mid!r}][{j}].weight must be a share between 0 and 1"
+                            )
+                            weights_ok = False
+                        else:
+                            weight_sum += float(w)
+                    if rows and weights_ok and not _close(weight_sum, 1.0, tol=0.02):
+                        errors.append(
+                            f"titles[{i}].themes_by_model[{mid!r}] weights sum to "
+                            f"{weight_sum:.3f} (expected ~1.0)"
+                        )
 
         mix = title.get("audience_mix")
         if not isinstance(mix, list) or not mix:
@@ -267,6 +411,20 @@ def validate_payload(payload: dict[str, Any]) -> list[str]:
                 elif s["id"] == tid:
                     errors.append(f"titles[{i}].similar_to[{j}] references the title itself")
 
+        # episodes nested under a TV series (optional for older fixtures)
+        if "episodes" in title:
+            eps = title.get("episodes")
+            if not isinstance(eps, list):
+                errors.append(f"titles[{i}].episodes must be a list")
+            else:
+                for j, ep in enumerate(eps):
+                    if not isinstance(ep, dict) or "id" not in ep:
+                        errors.append(f"titles[{i}].episodes[{j}] must be an object with id")
+                    elif ep["id"] not in title_id_set:
+                        errors.append(
+                            f"titles[{i}].episodes[{j}].id ({ep['id']!r}) does not reference a title"
+                        )
+
         quotes = title.get("quotes")
         if not isinstance(quotes, list):
             errors.append(f"titles[{i}].quotes must be a list")
@@ -281,7 +439,10 @@ def validate_payload(payload: dict[str, Any]) -> list[str]:
 
     # ---- global collections ---------------------------------------------
     for key, fields in (
-        ("aspects", ("id", "canonical", "aliases", "mentions", "sentiment", "top_opinions")),
+        ("aspects", (
+            "id", "canonical", "aliases", "mentions", "sentiment",
+            "pos", "neu", "neg", "pos_count", "neu_count", "neg_count", "top_opinions",
+        )),
         ("opinions", ("aspect", "opinion", "polarity", "count", "example")),
         ("aspect_evidence", ("id", "aspect", "title_id", "term", "sentence", "polarity", "confidence", "method")),
         ("themes", ("id", "label", "top_terms", "coherence")),
@@ -302,9 +463,36 @@ def validate_payload(payload: dict[str, Any]) -> list[str]:
     for i, asp in enumerate(payload.get("aspects") or []):
         if not isinstance(asp, dict):
             continue
+        issue = _polarity_issue(asp)
+        if issue:
+            errors.append(f"aspects[{i}] {issue}")
         for j, top in enumerate(asp.get("top_opinions") or []):
             if not isinstance(top, dict) or any(f not in top for f in ("term", "count", "polarity")):
                 errors.append(f"aspects[{i}].top_opinions[{j}] must have term/count/polarity")
+        amodels = asp.get("models")
+        if amodels is not None:
+            if not isinstance(amodels, dict):
+                errors.append(f"aspects[{i}].models must be an object")
+            else:
+                for mid, mm in amodels.items():
+                    if aspect_model_ids is not None and mid not in aspect_model_ids:
+                        errors.append(
+                            f"aspects[{i}].models[{mid!r}] is not declared in aspect_models"
+                        )
+                    if not isinstance(mm, dict) or any(
+                        f not in mm for f in (
+                            "mentions", "sentiment", "pos", "neu", "neg",
+                            "pos_count", "neu_count", "neg_count",
+                        )
+                    ):
+                        errors.append(
+                            f"aspects[{i}].models[{mid!r}] must have mentions/sentiment/"
+                            "pos/neu/neg/pos_count/neu_count/neg_count"
+                        )
+                    else:
+                        issue = _polarity_issue(mm)
+                        if issue:
+                            errors.append(f"aspects[{i}].models[{mid!r}] {issue}")
 
     for i, seg in enumerate(segments):
         if not isinstance(seg, dict):
@@ -580,6 +768,109 @@ def validate_payload(payload: dict[str, Any]) -> list[str]:
                     f"title {tid!r} appears in {member_counts.get(tid, 0)} similarity.clusters[].members "
                     "(expected exactly 1)"
                 )
+
+    # ---- optional extra map projections (TF-IDF / LSA-SVD / XLM-R) ------
+    methods = sim.get("methods")
+    if methods is not None:
+        if not isinstance(methods, dict):
+            errors.append("similarity.methods must be an object")
+        else:
+            for mid, m_obj in methods.items():
+                if not isinstance(m_obj, dict):
+                    errors.append(f"similarity.methods[{mid!r}] must be an object")
+                    continue
+                for field in ("id", "label", "coords", "clusters"):
+                    if field not in m_obj:
+                        errors.append(f"similarity.methods[{mid!r}].{field} missing")
+                if m_obj.get("id") != mid:
+                    errors.append(f"similarity.methods[{mid!r}].id must equal its key")
+                m_coords = m_obj.get("coords") if isinstance(m_obj.get("coords"), list) else []
+                m_clusters = m_obj.get("clusters") if isinstance(m_obj.get("clusters"), list) else []
+                if "coords" in m_obj and not isinstance(m_obj.get("coords"), list):
+                    errors.append(f"similarity.methods[{mid!r}].coords must be a list")
+                if "clusters" in m_obj and not isinstance(m_obj.get("clusters"), list):
+                    errors.append(f"similarity.methods[{mid!r}].clusters must be a list")
+
+                m_coord_cluster: dict[str, Any] = {}
+                m_coord_ids: list[str] = []
+                for i, c in enumerate(m_coords):
+                    if not isinstance(c, dict) or any(f not in c for f in ("id", "x", "y", "cluster")):
+                        errors.append(f"similarity.methods[{mid!r}].coords[{i}] must have id/x/y/cluster")
+                        continue
+                    if not _is_num(c.get("x")) or not _is_num(c.get("y")):
+                        errors.append(f"similarity.methods[{mid!r}].coords[{i}] x/y must be numbers")
+                    cid = c.get("id")
+                    if cid not in title_id_set:
+                        errors.append(
+                            f"similarity.methods[{mid!r}].coords[{i}].id ({cid!r}) does not reference a title"
+                        )
+                    else:
+                        m_coord_ids.append(cid)
+                        m_coord_cluster[cid] = c.get("cluster")
+                if len(m_coord_ids) != len(set(m_coord_ids)):
+                    errors.append(f"similarity.methods[{mid!r}].coords lists a title more than once")
+                if m_coords and set(m_coord_ids) != title_id_set:
+                    errors.append(
+                        f"similarity.methods[{mid!r}].coords must include every title exactly once "
+                        f"(missing {len(title_id_set - set(m_coord_ids))}, extra {len(set(m_coord_ids) - title_id_set)})"
+                    )
+
+                m_cluster_ids: set[Any] = set()
+                m_member_counts: dict[Any, int] = {}
+                for i, cl in enumerate(m_clusters):
+                    if not isinstance(cl, dict):
+                        errors.append(f"similarity.methods[{mid!r}].clusters[{i}] must be an object")
+                        continue
+                    for field in ("id", "label", "color_var", "members"):
+                        if field not in cl:
+                            errors.append(f"similarity.methods[{mid!r}].clusters[{i}].{field} missing")
+                    cl_id = cl.get("id")
+                    if cl_id in m_cluster_ids:
+                        errors.append(f"similarity.methods[{mid!r}].clusters[{i}].id ({cl_id!r}) is duplicated")
+                    m_cluster_ids.add(cl_id)
+                    if "color_var" in cl and cl["color_var"] not in CLUSTER_COLOR_VARS:
+                        errors.append(
+                            f"similarity.methods[{mid!r}].clusters[{i}].color_var ({cl['color_var']!r}) must be one of "
+                            f"{', '.join(CLUSTER_COLOR_VARS)}"
+                        )
+                    members = cl.get("members")
+                    if isinstance(members, list):
+                        expected_members = {
+                            tid for tid in title_ids if m_coord_cluster.get(tid) == cl_id
+                        }
+                        for j, member in enumerate(members):
+                            if member not in title_id_set:
+                                errors.append(
+                                    f"similarity.methods[{mid!r}].clusters[{i}].members[{j}] ({member!r}) "
+                                    "does not reference a title"
+                                )
+                            else:
+                                m_member_counts[member] = m_member_counts.get(member, 0) + 1
+                                if m_coord_cluster.get(member) != cl_id:
+                                    errors.append(
+                                        f"similarity.methods[{mid!r}].clusters[{i}].members[{j}] ({member!r}) has "
+                                        f"cluster {m_coord_cluster.get(member)!r}, not {cl_id!r}"
+                                    )
+                        if set(members) != expected_members:
+                            errors.append(
+                                f"similarity.methods[{mid!r}].clusters[{i}].members does not match "
+                                f"coords with cluster {cl_id!r}"
+                            )
+                    else:
+                        errors.append(f"similarity.methods[{mid!r}].clusters[{i}].members must be a list")
+                if m_clusters:
+                    for tid in title_ids:
+                        if m_member_counts.get(tid, 0) != 1:
+                            errors.append(
+                                f"similarity.methods[{mid!r}]: title {tid!r} appears in "
+                                f"{m_member_counts.get(tid, 0)} cluster members (expected exactly 1)"
+                            )
+                    for tid, cid in m_coord_cluster.items():
+                        if cid not in m_cluster_ids:
+                            errors.append(
+                                f"similarity.methods[{mid!r}].coords[{tid!r}].cluster ({cid!r}) "
+                                "does not match any cluster id"
+                            )
 
     ev = payload.get("eval") or {}
     for k in ("absa", "aspect_extraction", "segments", "themes", "similarity"):
